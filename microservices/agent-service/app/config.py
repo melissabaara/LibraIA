@@ -22,6 +22,8 @@ class Settings:
     llm_timeout_seconds: float
     max_tokens: int | None
     port: int
+    internal_token: str
+    mcp_server_url: str
 
 
 @lru_cache
@@ -44,4 +46,6 @@ def get_settings() -> Settings:
         llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "90")),
         max_tokens=int(v) if (v := os.getenv("AGENT_MAX_TOKENS", "1000")) else None,
         port=int(os.getenv("PORT", "8508")),
+        internal_token=os.getenv("INTERNAL_TOKEN", ""),
+        mcp_server_url=os.getenv("MCP_SERVER_URL", "http://backend:8500/api/v1/mcp"),
     )
