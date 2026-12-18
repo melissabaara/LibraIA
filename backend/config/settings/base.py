@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.library",
     "apps.tasks",
     "apps.mailbox",
+    "apps.mcp",
 ]
 if LDAP_AUTH_ENABLED:
     INSTALLED_APPS.insert(INSTALLED_APPS.index("drf_spectacular"), "django_python3_ldap")
