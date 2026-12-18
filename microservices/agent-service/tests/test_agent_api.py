@@ -16,6 +16,13 @@ from app.main import create_app
 URL = "/api/v1/agui/stream"
 
 
+class ToolCapableFakeChatModel(GenericFakeChatModel):
+    """GenericFakeChatModel without `bind_tools`; the agent always binds its tools."""
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
 def run_input(text: str = "Hello") -> dict:
     return {
         "threadId": "1:t1",
@@ -38,7 +45,7 @@ def events(response) -> list[dict]:
 
 @pytest.fixture
 def client():
-    model = GenericFakeChatModel(messages=iter([AIMessage(content="Hi there, student!")]))
+    model = ToolCapableFakeChatModel(messages=iter([AIMessage(content="Hi there, student!")]))
     graph = build_agent(get_settings(), model)
     return TestClient(create_app(graph))
 
