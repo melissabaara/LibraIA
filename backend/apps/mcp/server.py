@@ -238,6 +238,50 @@ def return_book(ctx: Context, loan_id: str) -> str:
         }
     )
 
+def create_book(
+    ctx: Context,
+    title: str,
+    author: str,
+    isbn: str = "",
+    year: int | None = None,
+    copies: int = 1,
+) -> str:
+    """Add a book to the library catalogue. Only library admins can do this.
+
+    Use it when the user asks to add a new book. Returns the new book id, or a
+    refusal (`forbidden` for a non-admin, `document_not_found`).
+    """
+    user = user_from_context(ctx)
+    try:
+        book = library.create_book(
+            user,
+            title=title,
+            author=author,
+            isbn=isbn,
+            year=year,
+            copies=copies,
+        )
+    except library.LibraryError as exc:
+        return _refusal(exc.code, exc.message)
+    return json.dumps({"ok": True, "book_id": str(book.id)})
+
+
+def delete_book(ctx: Context, book_id: str) -> str:
+    """Delete a book from the library catalogue. Only library admins can do this.
+
+    `book_id` is an id returned by search_books or get_book. A book that has ever
+    been lent cannot be deleted. Returns a refusal (`forbidden`, `book_not_found`,
+    `book_has_loans`) when the action is not allowed.
+    """
+    user = user_from_context(ctx)
+    try:
+        library.delete_book(user, book_id)
+    except library.LibraryError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("book_not_found", "This book does not exist.")
+    return json.dumps({"ok": True, "book_id": str(book_id)})
+
 mcp_server.tool(name="search_books", title="Search books", structured_output=False)(search_books)
 mcp_server.tool(name="get_book", title="Get book", structured_output=False)(get_book)
 mcp_server.tool(name="list_my_loans", title="List my loans", structured_output=False)(list_my_loans)
@@ -245,3 +289,5 @@ mcp_server.tool(name="list_my_projects", title="List my projects", structured_ou
 mcp_server.tool(name="list_my_tasks", title="List my tasks", structured_output=False)(list_my_tasks)
 mcp_server.tool(name="borrow_book", title="Borrow book", structured_output=False)(borrow_book)
 mcp_server.tool(name="return_book", title="Return book", structured_output=False)(return_book)
+mcp_server.tool(name="create_book", title="Create book", structured_output=False)(create_book)
+mcp_server.tool(name="delete_book", title="Delete book", structured_output=False)(delete_book)
