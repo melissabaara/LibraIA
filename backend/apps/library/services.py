@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, ProtectedError, Q, QuerySet
 from django.utils import timezone
@@ -61,6 +62,12 @@ def search_books(query: str = "", only_available: bool = False) -> QuerySet[Book
         books = books.filter(available__gt=0)
     return books
 
+def get_book(book_id) -> Book | None:
+    """One book with its availability (`available`), or None if the id is unknown or invalid."""
+    try:
+        return books_with_availability().filter(pk=book_id).first()
+    except (ValidationError, ValueError, TypeError):
+        return None
 
 def visible_loans(user) -> QuerySet[Loan]:
     """Admins see every loan, everybody else only their own."""

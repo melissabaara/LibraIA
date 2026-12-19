@@ -14,10 +14,14 @@ from django.core.exceptions import ValidationError
 from mcp.server.mcpserver import Context, MCPServer
 
 from apps.library import services as library
+from apps.tasks import services as tasks
+from apps.tasks.models import Task
 
 # Must match `apps/chat/services/agui.py`: Django signs, the MCP server verifies.
 DELEGATION_SALT = "agent-delegation"
 DELEGATION_MAX_AGE = 300  # seconds
+
+MAX_ROWS = 20
 
 mcp_server = MCPServer(
     "libraia",
@@ -74,6 +78,11 @@ def user_from_context(ctx: Context):
     return user
 
 
+def _refusal(code: str, error: str) -> str:
+    """A refusal the model can read and explain: {"ok": false, "code": ..., "error": ...}."""
+    return json.dumps({"ok": False, "code": code, "error": error})
+
+
 def search_books(ctx: Context, query: str = "", only_available: bool = False) -> str:
     """Search the library catalogue by title, author, ISBN or document text.
 
@@ -81,10 +90,110 @@ def search_books(ctx: Context, query: str = "", only_available: bool = False) ->
     Returns at most 20 books.
     """
     user_from_context(ctx)
-    books = library.search_books(query, only_available)[:20]
+    books = library.search_books(query, only_available)[:MAX_ROWS]
     return json.dumps(
         [{"id": str(b.id), "title": b.title, "author": b.author, "available": b.available} for b in books]
     )
 
 
+def get_book(ctx: Context, book_id: str) -> str:
+    """Get one book's full details and availability from its id.
+
+    Use it when the user asks about a specific book (ISBN, year, copies, availability)
+    or to confirm details of a book returned by search_books.
+    `book_id` must be an id returned by search_books.
+    """
+    user_from_context(ctx)
+    book = library.get_book(book_id)
+    if book is None:
+        return _refusal("book_not_found", "This book does not exist.")
+    return json.dumps(
+        {
+            "id": str(book.id),
+            "title": book.title,
+            "author": book.author,
+            "isbn": book.isbn,
+            "year": book.year,
+            "copies": book.copies,
+            "available": book.available,
+        }
+    )
+
+
+def list_my_loans(ctx: Context) -> str:
+    """List the current user's active (not yet returned) loans.
+
+    Use it when the user asks what they have borrowed, when a loan is due, or
+    whether they are late. Returns at most 20 loans with their due date and an
+    overdue flag.
+    """
+    user = user_from_context(ctx)
+    loans = library.visible_loans(user).filter(returned_at__isnull=True)[:MAX_ROWS]
+    return json.dumps(
+        [
+            {
+                "loan_id": str(loan.id),
+                "title": loan.book.title,
+                "due_at": loan.due_at.isoformat(),
+                "is_overdue": loan.is_overdue,
+                "borrower": loan.borrower.username,
+            }
+            for loan in loans
+        ]
+    )
+
+
+def list_my_projects(ctx: Context) -> str:
+    """List the current user's projects (names and descriptions).
+
+    Use it when the user asks which projects they have, or before filtering
+    tasks with list_my_tasks. Returns at most 20 projects.
+    """
+    user = user_from_context(ctx)
+    projects = tasks.visible_projects(user).select_related("owner")[:MAX_ROWS]
+    return json.dumps(
+        [
+            {
+                "id": str(project.id),
+                "name": project.name,
+                "description": project.description,
+                "owner": project.owner.username,
+            }
+            for project in projects
+        ]
+    )
+
+
+def list_my_tasks(ctx: Context, status: str = "", query: str = "", project_id: str = "") -> str:
+    """List the current user's tasks, optionally filtered by status, text or project.
+
+    Use it when the user asks what they have to do, their pending tasks, or the
+    tasks of a project. `status` is one of TODO, DOING, DONE. `query` matches
+    the title and description. `project_id` is an id returned by list_my_projects.
+    Returns at most 20 tasks.
+    """
+    user = user_from_context(ctx)
+    if status and status not in Task.Status.values:
+        return _refusal("invalid_status", f"Status must be one of {', '.join(Task.Status.values)}.")
+    try:
+        found = tasks.search_tasks(user, project=project_id or None, status=status, query=query)[:MAX_ROWS]
+        rows = [
+            {
+                "id": str(task.id),
+                "title": task.title,
+                "project": task.project.name,
+                "status": task.status,
+                "due_date": task.due_date.isoformat() if task.due_date else None,
+            }
+            for task in found
+        ]
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("project_not_found", "This project does not exist.")
+    return json.dumps(rows)
+
+
 mcp_server.tool(name="search_books", title="Search books", structured_output=False)(search_books)
+mcp_server.tool(name="get_book", title="Get book", structured_output=False)(get_book)
+mcp_server.tool(name="list_my_loans", title="List my loans", structured_output=False)(list_my_loans)
+mcp_server.tool(name="list_my_projects", title="List my projects", structured_output=False)(list_my_projects)
+mcp_server.tool(name="list_my_tasks", title="List my tasks", structured_output=False)(list_my_tasks)
