@@ -32,6 +32,8 @@ class TaskError(Exception):
         self.code, self.message = code, message
 
 
+UNSET = object()  # "argument not given": different from None (= clear it)
+
 def visible_projects(user) -> QuerySet[Project]:
     """Projects `user` may READ: their own, or all of them for a library admin."""
     return Project.objects.all() if is_library_admin(user) else Project.objects.filter(owner=user)
@@ -87,6 +89,55 @@ def set_status(user, task_id, status: str) -> Task:
     task.save(update_fields=["status", "completed_at", "updated_at"])
     return task
 
+
+@transaction.atomic
+def update_task(
+    user,
+    task_id,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    status: str | None = None,
+    due_date=UNSET,
+    project_id=UNSET,
+) -> Task:
+    """Change one of the user's tasks (owner only).
+
+    Omitted fields are left unchanged. `due_date=None` clears the due date.
+    `project_id` moves the task to another of the user's projects.
+    """
+    task = managed_tasks(user).filter(pk=task_id).first()
+    if task is None:
+        raise TaskError("task_not_found", "This task does not exist.")
+    if title is not None:
+        if not title.strip():
+            raise TaskError("title_required", "A task needs a title.")
+        task.title = title.strip()
+    if description is not None:
+        task.description = description
+    if status is not None:
+        if status not in Task.Status.values:
+            raise TaskError("invalid_status", f"Status must be one of {', '.join(Task.Status.values)}.")
+        task.status = status
+        task.completed_at = timezone.now() if status == Task.Status.DONE else None
+    if due_date is not UNSET:
+        task.due_date = due_date
+    if project_id is not UNSET:
+        project = managed_projects(user).filter(pk=project_id).first()
+        if project is None:
+            raise TaskError("project_not_found", "This project does not exist.")
+        task.project = project
+    task.save()
+    return task
+
+
+@transaction.atomic
+def delete_task(user, task_id) -> None:
+    """Delete one of the user's tasks (owner only). Its attachment links go with it."""
+    task = managed_tasks(user).filter(pk=task_id).first()
+    if task is None:
+        raise TaskError("task_not_found", "This task does not exist.")
+    task.delete()
 
 # --- Attachments -----------------------------------------------------------------
 
