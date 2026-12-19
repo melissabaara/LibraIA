@@ -61,6 +61,60 @@ async def _list_my_tasks(status: str = "", query: str = "", project_id: str = ""
     )
 
 
+async def _create_task(
+    project_id: str,
+    title: str,
+    description: str = "",
+    due_date: str = "",
+) -> str:
+    """Create a task in one of the current user's projects.
+
+    `project_id` must come from list_my_projects; `due_date` is an optional ISO date
+    (YYYY-MM-DD). Use it when the user asks to add a task.
+    """
+    return await call_tool(
+        "create_task",
+        {
+            "project_id": project_id,
+            "title": title,
+            "description": description,
+            "due_date": due_date,
+        },
+        delegation=get_delegation(),
+    )
+
+
+async def _update_task(
+    task_id: str,
+    title: str | None = None,
+    description: str | None = None,
+    status: str | None = None,
+    due_date: str | None = None,
+    project_id: str | None = None,
+) -> str:
+    """Update one of the current user's tasks.
+
+    Only the fields provided are changed. `status` is TODO, DOING or DONE.
+    `due_date` is an ISO date (YYYY-MM-DD), or an empty string to clear it.
+    `project_id` moves the task to one of the user's projects.
+    """
+    arguments = {"task_id": task_id}
+    for name, value in (
+        ("title", title),
+        ("description", description),
+        ("status", status),
+        ("due_date", due_date),
+        ("project_id", project_id),
+    ):
+        if value is not None:
+            arguments[name] = value
+    return await call_tool("update_task", arguments, delegation=get_delegation())
+
+
+async def _delete_task(task_id: str) -> str:
+    """Delete one of the current user's tasks from its id."""
+    return await call_tool("delete_task", {"task_id": task_id}, delegation=get_delegation())
+
 def build_tools() -> list[BaseTool]:
     return [
         StructuredTool.from_function(
@@ -102,6 +156,31 @@ def build_tools() -> list[BaseTool]:
             description=(
                 "List the current user's tasks, optionally filtered by status (TODO, DOING, DONE), "
                 "search text or project id. Use it when the user asks what they have to do."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_create_task,
+            name="create_task",
+            description=(
+                "Create a task in one of the current user's projects. "
+                "`project_id` comes from list_my_projects; `due_date` is an optional ISO date (YYYY-MM-DD). "
+                "Use it when the user asks to add a task."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_update_task,
+            name="update_task",
+            description=(
+                "Update one of the current user's tasks (title, description, status TODO/DOING/DONE, due date, project). "
+                "Only provided fields change; pass an empty due_date to clear it."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_delete_task,
+            name="delete_task",
+            description=(
+                "Delete one of the current user's tasks from its id. "
+                "Use it when the user asks to remove a task."
             ),
         ),
     ]

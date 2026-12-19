@@ -184,7 +184,7 @@ async def test_call_tool_prefers_an_explicit_delegation(monkeypatch):
     assert FakeAsyncClient.instances[0].headers["X-Agent-Delegation"] == "explicit-token"
 
 
-async def test_build_tools_exposes_the_five_read_tools_and_forwards_the_delegation(monkeypatch):
+async def test_build_tools_exposes_the_read_and_task_write_tools_and_forwards_the_delegation(monkeypatch):
     from app import tools as tools_module
 
     calls = []
@@ -195,7 +195,16 @@ async def test_build_tools_exposes_the_five_read_tools_and_forwards_the_delegati
 
     monkeypatch.setattr(tools_module, "call_tool", fake_call_tool)
     built = {tool.name: tool for tool in tools_module.build_tools()}
-    assert set(built) == {"search_books", "get_book", "list_my_loans", "list_my_projects", "list_my_tasks"}
+    assert set(built) == {
+        "search_books",
+        "get_book",
+        "list_my_loans",
+        "list_my_projects",
+        "list_my_tasks",
+        "create_task",
+        "update_task",
+        "delete_task",
+    }
     assert all(tool.description for tool in built.values())
 
     token = current_delegation.set("tool-token")
@@ -205,6 +214,9 @@ async def test_build_tools_exposes_the_five_read_tools_and_forwards_the_delegati
         await built["list_my_loans"].ainvoke({})
         await built["list_my_projects"].ainvoke({})
         await built["list_my_tasks"].ainvoke({"status": "TODO", "query": "tests", "project_id": "project-id"})
+        await built["create_task"].ainvoke({"project_id": "project-id", "title": "New task"})
+        await built["update_task"].ainvoke({"task_id": "task-id", "status": "DONE"})
+        await built["delete_task"].ainvoke({"task_id": "task-id"})
     finally:
         current_delegation.reset(token)
 
@@ -214,4 +226,11 @@ async def test_build_tools_exposes_the_five_read_tools_and_forwards_the_delegati
         ("list_my_loans", {}, "tool-token"),
         ("list_my_projects", {}, "tool-token"),
         ("list_my_tasks", {"status": "TODO", "query": "tests", "project_id": "project-id"}, "tool-token"),
+        (
+            "create_task",
+            {"project_id": "project-id", "title": "New task", "description": "", "due_date": ""},
+            "tool-token",
+        ),
+        ("update_task", {"task_id": "task-id", "status": "DONE"}, "tool-token"),
+        ("delete_task", {"task_id": "task-id"}, "tool-token"),
     ]

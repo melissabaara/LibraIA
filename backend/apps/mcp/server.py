@@ -6,6 +6,8 @@ database: it asks for a tool by name and Django runs the matching function.
 """
 import json
 import secrets
+from datetime import date
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -282,6 +284,107 @@ def delete_book(ctx: Context, book_id: str) -> str:
         return _refusal("book_not_found", "This book does not exist.")
     return json.dumps({"ok": True, "book_id": str(book_id)})
 
+
+def _parse_due_date(value: str) -> date | None:
+    """ISO date (YYYY-MM-DD), or None when blank; raises ValueError when malformed."""
+    value = value.strip()
+    return date.fromisoformat(value) if value else None
+
+
+def create_task(
+    ctx: Context,
+    project_id: str,
+    title: str,
+    description: str = "",
+    due_date: str = "",
+) -> str:
+    """Create a task in one of the current user's projects.
+
+    Use it when the user asks to add a task. `project_id` must come from
+    list_my_projects; `due_date` is an optional ISO date (YYYY-MM-DD). Returns
+    the new task id, or a refusal (`project_not_found`, `title_required`,
+    `invalid_due_date`).
+    """
+    user = user_from_context(ctx)
+    try:
+        due = _parse_due_date(due_date)
+    except ValueError:
+        return _refusal("invalid_due_date", "Due date must be an ISO date (YYYY-MM-DD).")
+    try:
+        task = tasks.create_task(
+            user,
+            project_id=project_id,
+            title=title,
+            description=description,
+            due_date=due,
+        )
+    except tasks.TaskError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("project_not_found", "This project does not exist.")
+    return json.dumps({"ok": True, "task_id": str(task.id)})
+
+
+def update_task(
+    ctx: Context,
+    task_id: str,
+    title: str | None = None,
+    description: str | None = None,
+    status: str | None = None,
+    due_date: str | None = None,
+    project_id: str | None = None,
+) -> str:
+    """Update one of the current user's tasks.
+
+    Only the fields provided are changed. `task_id` comes from list_my_tasks.
+    `status` is TODO, DOING or DONE. `due_date` is an ISO date (YYYY-MM-DD), or
+    an empty string to clear it. `project_id` moves the task to one of the
+    user's projects. Returns the task id, or a refusal (`task_not_found`,
+    `title_required`, `invalid_status`, `invalid_due_date`, `project_not_found`).
+    """
+    user = user_from_context(ctx)
+    fields = {}
+    if title is not None:
+        fields["title"] = title
+    if description is not None:
+        fields["description"] = description
+    if status is not None:
+        fields["status"] = status
+    if due_date is not None:
+        try:
+            fields["due_date"] = _parse_due_date(due_date)
+        except ValueError:
+            return _refusal("invalid_due_date", "Due date must be an ISO date (YYYY-MM-DD).")
+    if project_id is not None:
+        try:
+            UUID(project_id)
+        except (ValueError, TypeError, AttributeError):
+            return _refusal("project_not_found", "This project does not exist.")
+        fields["project_id"] = project_id
+    try:
+        task = tasks.update_task(user, task_id, **fields)
+    except tasks.TaskError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("task_not_found", "This task does not exist.")
+    return json.dumps({"ok": True, "task_id": str(task.id)})
+
+
+def delete_task(ctx: Context, task_id: str) -> str:
+    """Delete one of the current user's tasks.
+
+    `task_id` comes from list_my_tasks. Returns the deleted task id, or a refusal
+    (`task_not_found`).
+    """
+    user = user_from_context(ctx)
+    try:
+        tasks.delete_task(user, task_id)
+    except tasks.TaskError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("task_not_found", "This task does not exist.")
+    return json.dumps({"ok": True, "task_id": str(task_id)})
+
 mcp_server.tool(name="search_books", title="Search books", structured_output=False)(search_books)
 mcp_server.tool(name="get_book", title="Get book", structured_output=False)(get_book)
 mcp_server.tool(name="list_my_loans", title="List my loans", structured_output=False)(list_my_loans)
@@ -291,3 +394,6 @@ mcp_server.tool(name="borrow_book", title="Borrow book", structured_output=False
 mcp_server.tool(name="return_book", title="Return book", structured_output=False)(return_book)
 mcp_server.tool(name="create_book", title="Create book", structured_output=False)(create_book)
 mcp_server.tool(name="delete_book", title="Delete book", structured_output=False)(delete_book)
+mcp_server.tool(name="create_task", title="Create task", structured_output=False)(create_task)
+mcp_server.tool(name="update_task", title="Update task", structured_output=False)(update_task)
+mcp_server.tool(name="delete_task", title="Delete task", structured_output=False)(delete_task)
