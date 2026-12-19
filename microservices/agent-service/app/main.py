@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI
 
 from app.agent import build_agent
 from app.config import get_settings
+from app.delegation import DelegationMiddleware
 from app.internal_auth import verify_internal_token
 from app.llm import build_llm
 
@@ -41,6 +42,9 @@ def create_app(graph=None) -> FastAPI:
     )
 
     app = FastAPI(title=f"{settings.product_name} - Agent Service", version="0.1.0")
+    # Root middleware: wraps the mounted `/api/v1/agui` sub-application too, so
+    # the SSE request's delegation header reaches the tools' ContextVar.
+    app.add_middleware(DelegationMiddleware)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict[str, str]:

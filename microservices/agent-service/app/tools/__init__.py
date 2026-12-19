@@ -5,6 +5,7 @@ session back to Django, where the business rules and permissions live.
 """
 from langchain_core.tools import BaseTool, StructuredTool
 
+from app.delegation import get_delegation
 from app.tools.mcp_client import call_tool
 
 
@@ -17,7 +18,7 @@ async def _search_books(query: str = "", only_available: bool = False) -> str:
     return await call_tool(
         "search_books",
         {"query": query, "only_available": only_available},
-        delegation="",
+        delegation=get_delegation(),
     )
 
 
