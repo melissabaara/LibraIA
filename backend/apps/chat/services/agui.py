@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 import httpx
 from django.conf import settings
+from django.core import signing
 
 from apps.core.proxy import async_proxy_stream
 
@@ -23,6 +24,17 @@ logger = logging.getLogger(__name__)
 
 AGUI_STREAM_PATH = "/api/v1/agui/stream"
 AGUI_TIMEOUT = 180
+
+# Signed short-lived identity stamped by Django, relayed untouched by the agent
+# to the MCP server. The dedicated salt refuses tokens signed for another use.
+DELEGATION_SALT = "agent-delegation"
+DELEGATION_MAX_AGE = 300  # seconds
+
+
+def make_delegation(user) -> str:
+    """Sign 'this user' for the duration of an agent run."""
+    return signing.dumps({"u": str(user.pk)}, salt=DELEGATION_SALT)
+
 
 DEFAULT_ERROR = "The assistant ran into an error. Please try again in a moment."
 _ERROR_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -116,6 +128,7 @@ class RunContext:
     user_id: str
     thread_id: str
     run_id: str
+    delegation: str = ""
 
 
 def allowed_forwarded_props(raw) -> dict:
@@ -155,6 +168,7 @@ def prepare_run(*, user, payload: dict) -> RunContext:
         user_id=str(user.pk),
         thread_id=thread_id,
         run_id=str(payload.get("runId") or ""),
+        delegation=make_delegation(user),
     )
 
 
@@ -260,7 +274,11 @@ async def stream_run(ctx: RunContext, state: RunState):
             ctx.payload,
             timeout=AGUI_TIMEOUT,
             # Logging only: agent-service never trusts these for authorisation.
-            extra_headers={"X-User-Id": ctx.user_id, "X-Thread-Id": ctx.thread_id},
+            extra_headers={
+                "X-User-Id": ctx.user_id,
+                "X-Thread-Id": ctx.thread_id,
+                "X-Agent-Delegation": ctx.delegation,
+            },
         ):
             for frame in tracker.feed(chunk):
                 yield frame
