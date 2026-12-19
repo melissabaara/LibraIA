@@ -192,8 +192,56 @@ def list_my_tasks(ctx: Context, status: str = "", query: str = "", project_id: s
     return json.dumps(rows)
 
 
+def borrow_book(ctx: Context, book_id: str) -> str:
+    """Borrow one copy of a book for the current user.
+
+    Use it when the user asks to borrow a specific book. `book_id` must be an id
+    returned by search_books or get_book. Returns the loan id and due date, or a
+    refusal (`book_not_found`, `already_borrowed`, `no_copy_left`).
+    """
+    user = user_from_context(ctx)
+    try:
+        loan = library.borrow_book(user, book_id)
+    except library.LibraryError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("book_not_found", "This book does not exist.")
+    return json.dumps(
+        {
+            "ok": True,
+            "loan_id": str(loan.id),
+            "due_at": loan.due_at.isoformat(),
+        }
+    )
+
+
+def return_book(ctx: Context, loan_id: str) -> str:
+    """Return an active loan (mark the borrowed book as returned) for the current user.
+
+    Use it when the user asks to return a book they borrowed. `loan_id` is an id
+    returned by list_my_loans. A reader can only return their own loans; an admin
+    can return any loan. Returns the returned loan id and return time, or a refusal
+    (`loan_not_found`, `already_returned`).
+    """
+    user = user_from_context(ctx)
+    try:
+        loan = library.return_loan(user, loan_id)
+    except library.LibraryError as exc:
+        return _refusal(exc.code, exc.message)
+    except (ValidationError, ValueError, TypeError):
+        return _refusal("loan_not_found", "This loan does not exist.")
+    return json.dumps(
+        {
+            "ok": True,
+            "loan_id": str(loan.id),
+            "returned_at": loan.returned_at.isoformat(),
+        }
+    )
+
 mcp_server.tool(name="search_books", title="Search books", structured_output=False)(search_books)
 mcp_server.tool(name="get_book", title="Get book", structured_output=False)(get_book)
 mcp_server.tool(name="list_my_loans", title="List my loans", structured_output=False)(list_my_loans)
 mcp_server.tool(name="list_my_projects", title="List my projects", structured_output=False)(list_my_projects)
 mcp_server.tool(name="list_my_tasks", title="List my tasks", structured_output=False)(list_my_tasks)
+mcp_server.tool(name="borrow_book", title="Borrow book", structured_output=False)(borrow_book)
+mcp_server.tool(name="return_book", title="Return book", structured_output=False)(return_book)
