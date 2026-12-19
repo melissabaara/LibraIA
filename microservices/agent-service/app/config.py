@@ -33,10 +33,10 @@ def get_settings() -> Settings:
     return Settings(
         product_name=product,
         assistant_name=assistant,
-        system_prompt=os.getenv(
-            "AGENT_SYSTEM_PROMPT",
+        system_prompt=os.getenv("AGENT_SYSTEM_PROMPT")
+        or (
             f"You are {assistant}, the AI assistant of {product}. "
-            "Answer clearly and concisely, in the language of the user.",
+            "Answer clearly and concisely, in the language of the user."
         ),
         llm_model=os.getenv("LLM_MODEL") or "ollama_chat/llama3.1",
         llm_api_key=os.getenv("LLM_API_KEY") or None,

@@ -152,10 +152,13 @@ services:
     build: ./microservices/agent-service
     environment:
       PRODUCT_NAME: ${PRODUCT_NAME:-Next.js Django AI Agent Starter}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Starter Assistant}
+      AGENT_SYSTEM_PROMPT: ${AGENT_SYSTEM_PROMPT:-}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
       LLM_MODEL: ${LLM_MODEL:-ollama_chat/llama3.1}
       LLM_API_BASE: ${LLM_API_BASE:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://backend:8500/api/v1/mcp}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
