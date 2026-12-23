@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.documents",
     "apps.library",
     "apps.tasks",
+    "apps.reading",
     "apps.mailbox",
     "apps.mcp",
 ]
