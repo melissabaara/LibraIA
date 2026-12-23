@@ -4,7 +4,9 @@ Tools are thin wrappers over the SAME functions the REST API uses (`apps.*.servi
 the permissions and business rules stay in one place. The model never touches the
 database: it asks for a tool by name and Django runs the matching function.
 """
+import functools
 import json
+import logging
 import secrets
 from datetime import date
 from uuid import UUID
@@ -24,6 +26,8 @@ DELEGATION_SALT = "agent-delegation"
 DELEGATION_MAX_AGE = 300  # seconds
 
 MAX_ROWS = 20
+
+logger = logging.getLogger(__name__)
 
 mcp_server = MCPServer(
     "libraia",
@@ -85,6 +89,39 @@ def _refusal(code: str, error: str) -> str:
     return json.dumps({"ok": False, "code": code, "error": error})
 
 
+def _log_outcome(result: str) -> str:
+    """Short outcome label for the tool-call log: "ok" or "refused:<code>"."""
+    try:
+        data = json.loads(result)
+    except (TypeError, ValueError):
+        return "ok"
+    if isinstance(data, dict) and data.get("ok") is False:
+        return f"refused:{data.get('code', 'unknown')}"
+    return "ok"
+
+
+def logged_tool(func):
+    """Log every tool call with the authenticated user id (never the arguments)."""
+
+    @functools.wraps(func)
+    def wrapper(ctx: Context, *args, **kwargs):
+        try:
+            user = user_from_context(ctx)
+        except Exception:
+            logger.warning("mcp tool=%s user_id=- outcome=unauthorized", func.__name__)
+            raise
+        try:
+            result = func(ctx, *args, **kwargs)
+        except Exception:
+            logger.warning("mcp tool=%s user_id=%s outcome=error", func.__name__, user.pk, exc_info=True)
+            raise
+        logger.info("mcp tool=%s user_id=%s outcome=%s", func.__name__, user.pk, _log_outcome(result))
+        return result
+
+    return wrapper
+
+
+@logged_tool
 def search_books(ctx: Context, query: str = "", only_available: bool = False) -> str:
     """Search the library catalogue by title, author, ISBN or document text.
 
@@ -98,6 +135,7 @@ def search_books(ctx: Context, query: str = "", only_available: bool = False) ->
     )
 
 
+@logged_tool
 def get_book(ctx: Context, book_id: str) -> str:
     """Get one book's full details and availability from its id.
 
@@ -122,6 +160,7 @@ def get_book(ctx: Context, book_id: str) -> str:
     )
 
 
+@logged_tool
 def list_my_loans(ctx: Context) -> str:
     """List the current user's active (not yet returned) loans.
 
@@ -145,6 +184,7 @@ def list_my_loans(ctx: Context) -> str:
     )
 
 
+@logged_tool
 def list_my_projects(ctx: Context) -> str:
     """List the current user's projects (names and descriptions).
 
@@ -166,6 +206,7 @@ def list_my_projects(ctx: Context) -> str:
     )
 
 
+@logged_tool
 def list_my_tasks(ctx: Context, status: str = "", query: str = "", project_id: str = "") -> str:
     """List the current user's tasks, optionally filtered by status, text or project.
 
@@ -194,6 +235,7 @@ def list_my_tasks(ctx: Context, status: str = "", query: str = "", project_id: s
     return json.dumps(rows)
 
 
+@logged_tool
 def borrow_book(ctx: Context, book_id: str) -> str:
     """Borrow one copy of a book for the current user.
 
@@ -217,6 +259,7 @@ def borrow_book(ctx: Context, book_id: str) -> str:
     )
 
 
+@logged_tool
 def return_book(ctx: Context, loan_id: str) -> str:
     """Return an active loan (mark the borrowed book as returned) for the current user.
 
@@ -240,6 +283,7 @@ def return_book(ctx: Context, loan_id: str) -> str:
         }
     )
 
+@logged_tool
 def create_book(
     ctx: Context,
     title: str,
@@ -268,6 +312,7 @@ def create_book(
     return json.dumps({"ok": True, "book_id": str(book.id)})
 
 
+@logged_tool
 def delete_book(ctx: Context, book_id: str) -> str:
     """Delete a book from the library catalogue. Only library admins can do this.
 
@@ -291,6 +336,7 @@ def _parse_due_date(value: str) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
+@logged_tool
 def create_task(
     ctx: Context,
     project_id: str,
@@ -325,6 +371,7 @@ def create_task(
     return json.dumps({"ok": True, "task_id": str(task.id)})
 
 
+@logged_tool
 def update_task(
     ctx: Context,
     task_id: str,
@@ -370,6 +417,7 @@ def update_task(
     return json.dumps({"ok": True, "task_id": str(task.id)})
 
 
+@logged_tool
 def delete_task(ctx: Context, task_id: str) -> str:
     """Delete one of the current user's tasks.
 
