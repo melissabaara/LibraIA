@@ -157,6 +157,68 @@ async def _delete_task(task_id: str) -> str:
     """Delete one of the current user's tasks from its id."""
     return await call_tool("delete_task", {"task_id": task_id}, delegation=get_delegation())
 
+
+async def _list_reminders(query: str = "", upcoming: bool = False) -> str:
+    """List the current user's reading reminders, optionally filtered by text or upcoming only.
+
+    Use it when the user asks what reminders they have or what is coming up.
+    `upcoming=true` keeps only reminders in the future.
+    """
+    return await call_tool(
+        "list_reminders",
+        {"query": query, "upcoming": upcoming},
+        delegation=get_delegation(),
+    )
+
+
+async def _create_reminder(
+    title: str,
+    remind_at: str,
+    note: str = "",
+    book_id: str = "",
+) -> str:
+    """Create a reading reminder for the current user.
+
+    `remind_at` is an ISO date-time in the future (YYYY-MM-DDTHH:MM). `book_id` is
+    optional and comes from search_books. Use it when the user asks to be reminded.
+    """
+    return await call_tool(
+        "create_reminder",
+        {"title": title, "remind_at": remind_at, "note": note, "book_id": book_id},
+        delegation=get_delegation(),
+    )
+
+
+async def _update_reminder(
+    reminder_id: str,
+    title: str | None = None,
+    note: str | None = None,
+    remind_at: str | None = None,
+    book_id: str | None = None,
+) -> str:
+    """Update one of the current user's reading reminders.
+
+    Only the fields provided are changed. `reminder_id` comes from list_reminders;
+    `remind_at` is an ISO date-time in the future; pass an empty `book_id` to detach
+    the book.
+    """
+    arguments = {"reminder_id": reminder_id}
+    for name, value in (
+        ("title", title),
+        ("note", note),
+        ("remind_at", remind_at),
+        ("book_id", book_id),
+    ):
+        if value is not None:
+            arguments[name] = value
+    return await call_tool("update_reminder", arguments, delegation=get_delegation())
+
+
+async def _delete_reminder(reminder_id: str) -> str:
+    """Delete one of the current user's reading reminders from its id."""
+    return await call_tool("delete_reminder", {"reminder_id": reminder_id}, delegation=get_delegation())
+
+
 def build_tools() -> list[BaseTool]:
     return [
         StructuredTool.from_function(
@@ -256,6 +318,39 @@ def build_tools() -> list[BaseTool]:
             description=(
                 "Delete one of the current user's tasks from its id. "
                 "Use it when the user asks to remove a task."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_list_reminders,
+            name="list_reminders",
+            description=(
+                "List the current user's reading reminders, optionally filtered by text or upcoming only. "
+                "Use it when the user asks what reminders they have or what is coming up."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_create_reminder,
+            name="create_reminder",
+            description=(
+                "Create a reading reminder for the current user. "
+                "`remind_at` is an ISO date-time in the future (YYYY-MM-DDTHH:MM); "
+                "`book_id` is optional and comes from search_books."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_update_reminder,
+            name="update_reminder",
+            description=(
+                "Update one of the current user's reading reminders (title, note, future date/time, book). "
+                "Only provided fields change; pass an empty book_id to detach the book."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_delete_reminder,
+            name="delete_reminder",
+            description=(
+                "Delete one of the current user's reading reminders from its id. "
+                "Use it when the user asks to remove a reminder."
             ),
         ),
     ]

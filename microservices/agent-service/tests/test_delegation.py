@@ -208,6 +208,10 @@ async def test_build_tools_exposes_the_read_and_write_tools_and_forwards_the_del
         "create_task",
         "update_task",
         "delete_task",
+        "list_reminders",
+        "create_reminder",
+        "update_reminder",
+        "delete_reminder",
     }
     assert all(tool.description for tool in built.values())
 
@@ -228,6 +232,12 @@ async def test_build_tools_exposes_the_read_and_write_tools_and_forwards_the_del
         await built["create_task"].ainvoke({"project_id": "project-id", "title": "New task"})
         await built["update_task"].ainvoke({"task_id": "task-id", "status": "DONE"})
         await built["delete_task"].ainvoke({"task_id": "task-id"})
+        await built["list_reminders"].ainvoke({"query": "python", "upcoming": True})
+        await built["create_reminder"].ainvoke(
+            {"title": "Read Fluent Python", "remind_at": "2026-12-25T18:00", "note": "Evening", "book_id": "book-id"}
+        )
+        await built["update_reminder"].ainvoke({"reminder_id": "reminder-id", "title": "Read chapter 2"})
+        await built["delete_reminder"].ainvoke({"reminder_id": "reminder-id"})
     finally:
         current_delegation.reset(token)
 
@@ -253,4 +263,12 @@ async def test_build_tools_exposes_the_read_and_write_tools_and_forwards_the_del
         ),
         ("update_task", {"task_id": "task-id", "status": "DONE"}, "tool-token"),
         ("delete_task", {"task_id": "task-id"}, "tool-token"),
+        ("list_reminders", {"query": "python", "upcoming": True}, "tool-token"),
+        (
+            "create_reminder",
+            {"title": "Read Fluent Python", "remind_at": "2026-12-25T18:00", "note": "Evening", "book_id": "book-id"},
+            "tool-token",
+        ),
+        ("update_reminder", {"reminder_id": "reminder-id", "title": "Read chapter 2"}, "tool-token"),
+        ("delete_reminder", {"reminder_id": "reminder-id"}, "tool-token"),
     ]

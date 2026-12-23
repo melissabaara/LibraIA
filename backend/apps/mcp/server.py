@@ -8,7 +8,7 @@ import functools
 import json
 import logging
 import secrets
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from django.conf import settings
@@ -18,6 +18,7 @@ from django.core.exceptions import ValidationError
 from mcp.server.mcpserver import Context, MCPServer
 
 from apps.library import services as library
+from apps.reading import services as reading
 from apps.tasks import services as tasks
 from apps.tasks.models import Task
 
@@ -433,6 +434,121 @@ def delete_task(ctx: Context, task_id: str) -> str:
         return _refusal("task_not_found", "This task does not exist.")
     return json.dumps({"ok": True, "task_id": str(task_id)})
 
+def _parse_remind_at(value: str) -> datetime:
+    """ISO date-time (YYYY-MM-DDTHH:MM[:SS]); raises ValueError when malformed."""
+    return datetime.fromisoformat(value.strip())
+
+
+@logged_tool
+def list_reminders(ctx: Context, query: str = "", upcoming: bool = False) -> str:
+    """List the current user's reading reminders, optionally filtered by text or upcoming only.
+
+    Use it when the user asks what reminders they have, what is coming up, or to find
+    a reminder id. Returns at most 20 reminders with their id, title, note, date/time
+    and optional book.
+    """
+    user = user_from_context(ctx)
+    reminders = reading.search_reminders(user, query=query, upcoming=upcoming)[:MAX_ROWS]
+    return json.dumps(
+        [
+            {
+                "id": str(reminder.id),
+                "title": reminder.title,
+                "note": reminder.note,
+                "remind_at": reminder.remind_at.isoformat(),
+                "book_id": str(reminder.book_id) if reminder.book_id else None,
+                "book_title": reminder.book.title if reminder.book else None,
+            }
+            for reminder in reminders
+        ]
+    )
+
+
+@logged_tool
+def create_reminder(
+    ctx: Context,
+    title: str,
+    remind_at: str,
+    note: str = "",
+    book_id: str = "",
+) -> str:
+    """Create a reading reminder for the current user.
+
+    `remind_at` is an ISO date-time in the future (for example 2026-12-25T18:00:00).
+    `book_id` is optional and comes from search_books. Returns the new reminder id, or
+    a refusal (`title_required`, `invalid_remind_at`, `remind_at_in_past`,
+    `duplicate_reminder`, `book_not_found`).
+    """
+    user = user_from_context(ctx)
+    try:
+        moment = _parse_remind_at(remind_at)
+    except (ValueError, TypeError):
+        return _refusal("invalid_remind_at", "The reminder date must be an ISO date and time (YYYY-MM-DDTHH:MM).")
+    try:
+        reminder = reading.create_reminder(
+            user,
+            title=title,
+            remind_at=moment,
+            note=note,
+            book_id=book_id or None,
+        )
+    except reading.ReminderError as exc:
+        return _refusal(exc.code, exc.message)
+    return json.dumps({"ok": True, "reminder_id": str(reminder.id), "remind_at": reminder.remind_at.isoformat()})
+
+
+@logged_tool
+def update_reminder(
+    ctx: Context,
+    reminder_id: str,
+    title: str | None = None,
+    note: str | None = None,
+    remind_at: str | None = None,
+    book_id: str | None = None,
+) -> str:
+    """Update one of the current user's reading reminders.
+
+    Only the provided fields change. `reminder_id` comes from list_reminders.
+    `remind_at` is an ISO date-time in the future. Pass an empty `book_id` to detach
+    the book. Returns the reminder id, or a refusal (`reminder_not_found`,
+    `title_required`, `invalid_remind_at`, `remind_at_in_past`, `duplicate_reminder`,
+    `book_not_found`).
+    """
+    user = user_from_context(ctx)
+    fields = {}
+    if title is not None:
+        fields["title"] = title
+    if note is not None:
+        fields["note"] = note
+    if remind_at is not None:
+        try:
+            fields["remind_at"] = _parse_remind_at(remind_at)
+        except (ValueError, TypeError):
+            return _refusal("invalid_remind_at", "The reminder date must be an ISO date and time (YYYY-MM-DDTHH:MM).")
+    if book_id is not None:
+        fields["book_id"] = book_id or None
+    try:
+        reminder = reading.update_reminder(user, reminder_id, **fields)
+    except reading.ReminderError as exc:
+        return _refusal(exc.code, exc.message)
+    return json.dumps({"ok": True, "reminder_id": str(reminder.id)})
+
+
+@logged_tool
+def delete_reminder(ctx: Context, reminder_id: str) -> str:
+    """Delete one of the current user's reading reminders.
+
+    `reminder_id` comes from list_reminders. Returns the deleted reminder id, or a
+    refusal (`reminder_not_found`).
+    """
+    user = user_from_context(ctx)
+    try:
+        reading.delete_reminder(user, reminder_id)
+    except reading.ReminderError as exc:
+        return _refusal(exc.code, exc.message)
+    return json.dumps({"ok": True, "reminder_id": str(reminder_id)})
+
+
 mcp_server.tool(name="search_books", title="Search books", structured_output=False)(search_books)
 mcp_server.tool(name="get_book", title="Get book", structured_output=False)(get_book)
 mcp_server.tool(name="list_my_loans", title="List my loans", structured_output=False)(list_my_loans)
@@ -445,3 +561,7 @@ mcp_server.tool(name="delete_book", title="Delete book", structured_output=False
 mcp_server.tool(name="create_task", title="Create task", structured_output=False)(create_task)
 mcp_server.tool(name="update_task", title="Update task", structured_output=False)(update_task)
 mcp_server.tool(name="delete_task", title="Delete task", structured_output=False)(delete_task)
+mcp_server.tool(name="list_reminders", title="List reminders", structured_output=False)(list_reminders)
+mcp_server.tool(name="create_reminder", title="Create reminder", structured_output=False)(create_reminder)
+mcp_server.tool(name="update_reminder", title="Update reminder", structured_output=False)(update_reminder)
+mcp_server.tool(name="delete_reminder", title="Delete reminder", structured_output=False)(delete_reminder)
