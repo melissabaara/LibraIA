@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
-export type DialogField = { name: string; label: string; type?: "text" | "date" | "number" | "textarea" | "select"; required?: boolean; options?: { value: string; label: string }[]; min?: number };
+export type DialogField = { name: string; label: string; type?: "text" | "date" | "datetime-local" | "number" | "textarea" | "select"; required?: boolean; options?: { value: string; label: string }[]; min?: number };
 
 /**
  * A small create form in a dialog, driven by a list of fields. Used for projects

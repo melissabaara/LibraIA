@@ -1,4 +1,4 @@
-import { Files, Library, ListTodo, MessageSquare, type LucideIcon } from "lucide-react";
+import { Bell, Files, Library, ListTodo, MessageSquare, type LucideIcon } from "lucide-react";
 
 export type NavItem = { label: string; href: string; icon: LucideIcon };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -14,6 +14,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Library", href: "/library", icon: Library },
       { label: "Tasks", href: "/tasks", icon: ListTodo },
+      { label: "Reminders", href: "/reminders", icon: Bell },
     ],
   },
   { label: "Tools", items: [{ label: "Documents", href: "/documents", icon: Files }] },
