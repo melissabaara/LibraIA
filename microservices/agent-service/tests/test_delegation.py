@@ -184,7 +184,7 @@ async def test_call_tool_prefers_an_explicit_delegation(monkeypatch):
     assert FakeAsyncClient.instances[0].headers["X-Agent-Delegation"] == "explicit-token"
 
 
-async def test_build_tools_exposes_the_read_and_task_write_tools_and_forwards_the_delegation(monkeypatch):
+async def test_build_tools_exposes_the_read_and_write_tools_and_forwards_the_delegation(monkeypatch):
     from app import tools as tools_module
 
     calls = []
@@ -198,6 +198,10 @@ async def test_build_tools_exposes_the_read_and_task_write_tools_and_forwards_th
     assert set(built) == {
         "search_books",
         "get_book",
+        "borrow_book",
+        "return_book",
+        "create_book",
+        "delete_book",
         "list_my_loans",
         "list_my_projects",
         "list_my_tasks",
@@ -211,6 +215,13 @@ async def test_build_tools_exposes_the_read_and_task_write_tools_and_forwards_th
     try:
         await built["search_books"].ainvoke({"query": "python", "only_available": True})
         await built["get_book"].ainvoke({"book_id": "book-id"})
+        await built["borrow_book"].ainvoke({"book_id": "book-id"})
+        await built["return_book"].ainvoke({"loan_id": "loan-id"})
+        await built["create_book"].ainvoke(
+            {"title": "Clean Code", "author": "R. Martin", "isbn": "123", "year": 2008, "copies": 2}
+        )
+        await built["create_book"].ainvoke({"title": "Minimal", "author": "A"})
+        await built["delete_book"].ainvoke({"book_id": "book-id"})
         await built["list_my_loans"].ainvoke({})
         await built["list_my_projects"].ainvoke({})
         await built["list_my_tasks"].ainvoke({"status": "TODO", "query": "tests", "project_id": "project-id"})
@@ -223,6 +234,15 @@ async def test_build_tools_exposes_the_read_and_task_write_tools_and_forwards_th
     assert calls == [
         ("search_books", {"query": "python", "only_available": True}, "tool-token"),
         ("get_book", {"book_id": "book-id"}, "tool-token"),
+        ("borrow_book", {"book_id": "book-id"}, "tool-token"),
+        ("return_book", {"loan_id": "loan-id"}, "tool-token"),
+        (
+            "create_book",
+            {"title": "Clean Code", "author": "R. Martin", "isbn": "123", "copies": 2, "year": 2008},
+            "tool-token",
+        ),
+        ("create_book", {"title": "Minimal", "author": "A", "isbn": "", "copies": 1}, "tool-token"),
+        ("delete_book", {"book_id": "book-id"}, "tool-token"),
         ("list_my_loans", {}, "tool-token"),
         ("list_my_projects", {}, "tool-token"),
         ("list_my_tasks", {"status": "TODO", "query": "tests", "project_id": "project-id"}, "tool-token"),

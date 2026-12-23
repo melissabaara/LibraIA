@@ -48,6 +48,48 @@ async def _list_my_projects() -> str:
     return await call_tool("list_my_projects", {}, delegation=get_delegation())
 
 
+async def _borrow_book(book_id: str) -> str:
+    """Borrow one copy of a book for the current user.
+
+    `book_id` comes from search_books or get_book. Use it when the user asks to
+    borrow a specific book.
+    """
+    return await call_tool("borrow_book", {"book_id": book_id}, delegation=get_delegation())
+
+
+async def _return_book(loan_id: str) -> str:
+    """Return an active loan of the current user.
+
+    `loan_id` comes from list_my_loans. Use it when the user asks to return a book.
+    """
+    return await call_tool("return_book", {"loan_id": loan_id}, delegation=get_delegation())
+
+
+async def _create_book(
+    title: str,
+    author: str,
+    isbn: str = "",
+    year: int | None = None,
+    copies: int = 1,
+) -> str:
+    """Add a book to the library catalogue (library admins only).
+
+    Use it when an admin asks to add a new book. Readers are refused by Django.
+    """
+    arguments = {"title": title, "author": author, "isbn": isbn, "copies": copies}
+    if year is not None:
+        arguments["year"] = year
+    return await call_tool("create_book", arguments, delegation=get_delegation())
+
+
+async def _delete_book(book_id: str) -> str:
+    """Delete a book from the library catalogue (library admins only).
+
+    `book_id` comes from search_books or get_book. A book that has loans cannot be deleted.
+    """
+    return await call_tool("delete_book", {"book_id": book_id}, delegation=get_delegation())
+
+
 async def _list_my_tasks(status: str = "", query: str = "", project_id: str = "") -> str:
     """List the current user's tasks, optionally filtered by status, text or project.
 
@@ -140,6 +182,39 @@ def build_tools() -> list[BaseTool]:
             description=(
                 "List the current user's active loans with their due dates and whether they are overdue. "
                 "Use it when the user asks what they have borrowed or when to return it."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_borrow_book,
+            name="borrow_book",
+            description=(
+                "Borrow one copy of a book for the current user. "
+                "`book_id` comes from search_books or get_book. "
+                "Use it when the user asks to borrow a specific book."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_return_book,
+            name="return_book",
+            description=(
+                "Return an active loan of the current user. "
+                "`loan_id` comes from list_my_loans. Use it when the user asks to return a book."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_create_book,
+            name="create_book",
+            description=(
+                "Add a book to the library catalogue (library admins only). "
+                "Use it when an admin asks to add a new book. Readers are refused by Django."
+            ),
+        ),
+        StructuredTool.from_function(
+            coroutine=_delete_book,
+            name="delete_book",
+            description=(
+                "Delete a book from the library catalogue (library admins only). "
+                "`book_id` comes from search_books or get_book. A book with loans cannot be deleted."
             ),
         ),
         StructuredTool.from_function(
