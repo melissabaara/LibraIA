@@ -7,6 +7,7 @@ import type { AbstractAgent } from "@ag-ui/client";
 import type { AssistantConfig } from "../config";
 import { failedRunMessage, type RunError } from "../core/run-error";
 import { InputWithError, RunErrorContext } from "./run-error-card";
+import { Validations } from "./validations";
 
 type Props = {
   config: AssistantConfig;
@@ -101,13 +102,15 @@ export function AssistantChat({ config, onError }: Props) {
     <div className="assistant-scope flex h-full min-h-0 flex-col">
       <ErrorBridge report={report} agentRef={agentRef} />
       <RunErrorContext.Provider value={value}>
-        <CopilotChat
-          threadId={threadId}
-          className="min-h-0 flex-1"
-          chatView={{ input: InputWithError }}
-          labels={{ modalHeaderTitle: config.name, ...config.labels }}
-          onError={(event) => onError?.(event)}
-        />
+        <Validations config={config.validations}>
+          <CopilotChat
+            threadId={threadId}
+            className="min-h-0 flex-1"
+            chatView={{ input: InputWithError }}
+            labels={{ modalHeaderTitle: config.name, ...config.labels }}
+            onError={(event) => onError?.(event)}
+          />
+        </Validations>
       </RunErrorContext.Provider>
     </div>
   );
