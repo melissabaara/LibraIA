@@ -8,9 +8,9 @@ export type NavGroup = { label: string; items: NavItem[] };
  * Add a page = add a line here (and a route under `app/(app)/`).
  */
 export const NAV_GROUPS: NavGroup[] = [
-  { label: "Main", items: [{ label: "Chat", href: "/chat", icon: MessageSquare }] },
+  { label: "Discover", items: [{ label: "Chat", href: "/chat", icon: MessageSquare }] },
   {
-    label: "Business apps",
+    label: "Your library",
     items: [
       { label: "Library", href: "/library", icon: Library },
       { label: "Tasks", href: "/tasks", icon: ListTodo },

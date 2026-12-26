@@ -82,7 +82,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
       AGENT_SERVICE_URL: http://agent-service:8508
-      PRODUCT_NAME: ${PRODUCT_NAME:-Next.js Django AI Agent Starter}
+      PRODUCT_NAME: ${PRODUCT_NAME:-LibraIA}
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       LDAP_AUTH_ENABLED: ${LDAP_AUTH_ENABLED:-False}
       OTP_ENABLED: ${OTP_ENABLED:-False}
@@ -151,8 +151,8 @@ services:
   agent-service:
     build: ./microservices/agent-service
     environment:
-      PRODUCT_NAME: ${PRODUCT_NAME:-Next.js Django AI Agent Starter}
-      ASSISTANT_NAME: ${ASSISTANT_NAME:-Starter Assistant}
+      PRODUCT_NAME: ${PRODUCT_NAME:-LibraIA}
+      ASSISTANT_NAME: ${ASSISTANT_NAME:-Libra}
       AGENT_SYSTEM_PROMPT: ${AGENT_SYSTEM_PROMPT:-}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
       LLM_MODEL: ${LLM_MODEL:-ollama_chat/llama3.1}
@@ -200,8 +200,8 @@ services:
     build:
       context: ./frontend
       args:  # public names are inlined into the browser bundle at BUILD time
-        NEXT_PUBLIC_PRODUCT_NAME: ${PRODUCT_NAME:-Next.js Django AI Agent Starter}
-        NEXT_PUBLIC_ASSISTANT_NAME: ${ASSISTANT_NAME:-Starter Assistant}
+        NEXT_PUBLIC_PRODUCT_NAME: ${PRODUCT_NAME:-LibraIA}
+        NEXT_PUBLIC_ASSISTANT_NAME: ${ASSISTANT_NAME:-Libra}
     environment:
       DJANGO_URL: http://backend:8500
       # 0 = no trusted reverse proxy: Django will not know the browser IP (see .env.example).

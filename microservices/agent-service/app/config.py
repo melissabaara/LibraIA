@@ -28,8 +28,8 @@ class Settings:
 
 @lru_cache
 def get_settings() -> Settings:
-    product = os.getenv("PRODUCT_NAME", "Next.js Django AI Agent Starter")
-    assistant = os.getenv("ASSISTANT_NAME", "Starter Assistant")
+    product = os.getenv("PRODUCT_NAME", "LibraIA")
+    assistant = os.getenv("ASSISTANT_NAME", "Libra")
     return Settings(
         product_name=product,
         assistant_name=assistant,

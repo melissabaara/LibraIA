@@ -14,7 +14,7 @@ DEBUG = config("DJANGO_DEBUG", default=False, cast=bool)
 ALLOWED_HOSTS = config("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
 
 # Shown in e-mails and the API title. Change it to rebrand your app.
-PRODUCT_NAME = config("PRODUCT_NAME", default="Next.js Django AI Agent Starter")
+PRODUCT_NAME = config("PRODUCT_NAME", default="LibraIA")
 
 # --- Optional features (toggles) --------------------------------------------
 # Corporate directory login (django-python3-ldap). Off unless you have a server.

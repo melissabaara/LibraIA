@@ -7,11 +7,12 @@ export const assistantConfig: AssistantConfig = {
   name: PRODUCT.assistantName,
   runtimeUrl: "/api/copilotkit",
   labels: {
-    welcomeMessageText: "Hi! How can I help you today?",
-    chatInputPlaceholder: "Type your message...",
+    welcomeMessageText: "Welcome to LibraIA. Ask me about the shelves, your loans or your reading reminders.",
+    chatInputPlaceholder: "Search the shelves or ask Libra…",
   },
   suggestions: [
+    { title: "Find a book", message: "What books are available in the library right now?" },
+    { title: "My reminders", message: "What are my upcoming reading reminders?" },
     { title: "What can you do?", message: "What can you do for me right now?" },
-    { title: "Explain this project", message: "Explain in simple terms how an AI agent works." },
   ],
 };
