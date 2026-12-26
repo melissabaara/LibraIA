@@ -16,17 +16,17 @@ from apps.documents.tasks import process_document
 from apps.library.models import Book, Loan
 
 BOOKS = [
-    # title, author, year, copies
-    ("Designing Data-Intensive Applications", "Martin Kleppmann", 2017, 2),
-    ("Fluent Python", "Luciano Ramalho", 2022, 1),
-    ("Clean Architecture", "Robert C. Martin", 2017, 1),
-    ("The Pragmatic Programmer", "Andrew Hunt, David Thomas", 2019, 3),
-    ("Refactoring", "Martin Fowler", 2018, 1),
-    ("Building Microservices", "Sam Newman", 2021, 2),
-    ("Python Crash Course", "Eric Matthes", 2023, 2),
-    ("Django for Professionals", "William S. Vincent", 2022, 1),
-    ("Architecture Patterns with Python", "Harry Percival, Bob Gregory", 2020, 1),
-    ("Staff Engineer", "Will Larson", 2021, 1),
+    # title, author, year, copies, isbn (used by the Bookstore to show the real cover)
+    ("Designing Data-Intensive Applications", "Martin Kleppmann", 2017, 2, "9781449373320"),
+    ("Fluent Python", "Luciano Ramalho", 2022, 1, "9781492056355"),
+    ("Clean Architecture", "Robert C. Martin", 2017, 1, "9780134494326"),
+    ("The Pragmatic Programmer", "Andrew Hunt, David Thomas", 2019, 3, "9780135957059"),
+    ("Refactoring", "Martin Fowler", 2018, 1, "9780134757599"),
+    ("Building Microservices", "Sam Newman", 2021, 2, "9781492034025"),
+    ("Python Crash Course", "Eric Matthes", 2023, 2, "9781718502703"),
+    ("Django for Professionals", "William S. Vincent", 2022, 1, "9781081582166"),
+    ("Architecture Patterns with Python", "Harry Percival, Bob Gregory", 2020, 1, "9781492052203"),
+    ("Staff Engineer", "Will Larson", 2021, 1, "9781736417911"),
 ]
 
 # Books that get a generated reading-notes document (Markdown: headings become chunk headings).
@@ -51,8 +51,14 @@ class Command(BaseCommand):
     help = "Create a demo catalogue (10 books) and one loan for admin."
 
     def handle(self, *args, **options):
-        for title, author, year, copies in BOOKS:
-            Book.objects.get_or_create(title=title, defaults={"author": author, "year": year, "copies": copies})
+        for title, author, year, copies, isbn in BOOKS:
+            book, created = Book.objects.get_or_create(
+                title=title, defaults={"author": author, "isbn": isbn, "year": year, "copies": copies}
+            )
+            if not created and not book.isbn:
+                # Existing demo rows (seeded before ISBNs were added) get their cover too.
+                book.isbn = isbn
+                book.save(update_fields=["isbn", "updated_at"])
 
         admin = get_user_model().objects.filter(username="admin").first()
         if admin is not None:

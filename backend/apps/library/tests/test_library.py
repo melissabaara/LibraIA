@@ -73,6 +73,12 @@ class TestRules:
         loan = Loan.objects.create(book=book, borrower=admin, due_at=timezone.now() - timedelta(days=1))
         assert loan.is_overdue
 
+    def test_loan_carries_the_book_isbn_for_its_cover(self, admin, book):
+        book.isbn = "9781492056355"
+        book.save(update_fields=["isbn"])
+        response = client_for(admin).post(f"{BOOKS}/{book.pk}/borrow")
+        assert response.status_code == 201 and response.json()["book_isbn"] == "9781492056355"
+
     def test_search_by_title_author_and_availability(self, admin, book):
         Book.objects.create(title="Refactoring", author="Martin Fowler", copies=1)
         assert [b.title for b in services.search_books("fowler")] == ["Refactoring"]
@@ -224,6 +230,8 @@ def test_seed_is_idempotent(admin, make_user):
     call_command("seed_demo_library")
     call_command("seed_demo_library")
     assert Book.objects.count() == 10
+    assert Book.objects.exclude(isbn="").count() == 10  # every demo book has a real cover
+    assert Book.objects.get(title="Fluent Python").isbn == "9781492056355"
     assert Book.objects.filter(document__isnull=False).count() == 3
     assert Book.objects.get(title="Refactoring").document.chunks.exists()
     assert Loan.objects.filter(borrower=admin, returned_at__isnull=True).count() == 1

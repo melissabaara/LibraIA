@@ -17,6 +17,7 @@ export type Loan = {
   id: string;
   book_title: string;
   book_author: string;
+  book_isbn: string;
   borrower: string;
   borrowed_at: string;
   due_at: string;
