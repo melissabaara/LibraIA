@@ -188,7 +188,7 @@ export function GlobalSearch({ placeholder = "Search the whole app…" }: { plac
 
   return (
     <Command shouldFilter={false} value={effective} onValueChange={setSelection} ref={root} className="relative w-full">
-      <div className="relative flex h-10 w-full items-center rounded-full border border-border/70 bg-muted/50 transition-colors focus-within:border-ring/60 focus-within:bg-background">
+      <div className="relative flex h-10 w-full items-center rounded-full border border-slate-200 bg-white/70 shadow-sm transition-all focus-within:border-indigo-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900/70 dark:focus-within:border-indigo-500/60 dark:focus-within:bg-slate-900">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
           ref={input}
@@ -214,7 +214,7 @@ export function GlobalSearch({ placeholder = "Search the whole app…" }: { plac
       {open && (
         <div
           id="global-search-list"
-          className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[26rem] overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl"
+          className="absolute left-0 right-0 top-full z-50 mt-2 max-h-[26rem] overflow-y-auto rounded-2xl border border-slate-200 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-slate-900/10 dark:border-slate-700"
         >
           {loading && (
             <div className="flex items-center justify-center gap-2 pb-2 pt-1 text-xs text-muted-foreground">

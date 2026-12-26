@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { ListTodo, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -181,23 +181,28 @@ export default function TasksPage() {
   const selectedProject = projects.find((project) => project.id === projectId);
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col gap-4 overflow-auto p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-6 overflow-auto px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Tasks</h1>
-          <p className="text-sm text-muted-foreground">Your projects. Other readers never see them (nor would an agent acting for them); library admins can read them, without changing them.</p>
+          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+            <ListTodo className="size-3.5" /> Reading workspace
+          </p>
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-50">Tasks</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            Your projects. Other readers never see them (nor would an agent acting for them); library admins can read them, without changing them.
+          </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setDialog("project")}>
+          <Button variant="outline" className="h-10 rounded-xl bg-white dark:bg-slate-900" onClick={() => setDialog("project")}>
             <Plus className="size-4" /> Project
           </Button>
-          <Button onClick={() => setDialog("task")} disabled={ownProjects.length === 0}>
+          <Button className="h-10 rounded-xl shadow-sm shadow-indigo-600/20" onClick={() => setDialog("task")} disabled={ownProjects.length === 0}>
             <Plus className="size-4" /> Task
           </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <SelectField aria-label="Filter by project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
           <option value="">All projects</option>
           {projects.map((project) => (
@@ -214,7 +219,14 @@ export default function TasksPage() {
             </option>
           ))}
         </SelectField>
-        <Input type="search" className="max-w-xs" placeholder="Search tasks…" aria-label="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <Input
+          type="search"
+          className="h-9 max-w-xs rounded-xl border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/40"
+          placeholder="Search tasks…"
+          aria-label="Search tasks"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         {selectedProject && ownProjectIds.has(selectedProject.id) && (
           <Button variant="ghost" size="sm" onClick={() => setProjectToDelete(selectedProject)}>
             <Trash2 className="size-4" /> Delete “{selectedProject.name}”

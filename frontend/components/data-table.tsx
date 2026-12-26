@@ -92,7 +92,9 @@ export function DataTable({
       <div className="flex justify-end">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline">Columns</Button>
+            <Button variant="outline" className="rounded-xl bg-white dark:bg-slate-900">
+              Columns
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {columns.map((col) => (
@@ -109,17 +111,17 @@ export function DataTable({
         </DropdownMenu>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-muted text-left">
+            <tr className="border-b border-slate-200/80 bg-slate-50/80 text-left dark:border-slate-800 dark:bg-slate-950/40">
               {visibleColumns.map((col) => {
                 // The sort sends `col.sortKey ?? col.key`: the active arrow compares that same field.
                 const sortField = col.sortKey ?? col.key;
                 const sorted = sort?.field === sortField;
                 const Icon = sorted ? (sort.direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
                 return (
-                  <th key={col.key} className="whitespace-nowrap border-b px-4 py-2.5 text-left align-middle font-medium text-muted-foreground">
+                  <th key={col.key} className="whitespace-nowrap px-4 py-3 text-left align-middle text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {col.sortable && onSort ? (
                       <button
                         type="button"
@@ -164,7 +166,7 @@ export function DataTable({
               </tr>
             ) : (
               rows.map((row, index) => (
-                <tr key={getRowId ? getRowId(row, index) : index} className="border-b last:border-0 hover:bg-muted/50">
+                <tr key={getRowId ? getRowId(row, index) : index} className="border-b border-slate-100 last:border-0 hover:bg-indigo-50/30 dark:border-slate-800 dark:hover:bg-indigo-500/5">
                   {visibleColumns.map((col) => {
                     const vertical = ALIGN_CLASSES[col.align ?? "middle"];
                     const cellClass = wrapColumns.includes(col.key)

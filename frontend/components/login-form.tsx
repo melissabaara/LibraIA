@@ -71,8 +71,10 @@ function LoginFormInner({ className, ...props }: React.ComponentProps<"form">) {
     <form onSubmit={form.handleSubmit(onSubmit)} className={cn("flex flex-col gap-6", className)} noValidate {...props}>
       <FieldGroup>
         <div className="flex flex-col items-center gap-1.5 text-center">
-          <h1 className="text-2xl font-bold tracking-tight">Sign in to {PRODUCT.name}</h1>
-          <p className="text-sm text-balance text-muted-foreground">Enter your credentials to continue</p>
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Welcome back</h1>
+          <p className="text-sm text-balance text-slate-500 dark:text-slate-400">
+            Sign in to {PRODUCT.name} to continue your reading journey.
+          </p>
         </div>
 
         {serverError && (
@@ -94,7 +96,7 @@ function LoginFormInner({ className, ...props }: React.ComponentProps<"form">) {
                 autoComplete="username"
                 autoFocus
                 aria-invalid={fieldState.invalid}
-                className="h-10"
+                className="h-10 rounded-xl border-slate-200 bg-slate-50/70 focus-visible:bg-white dark:border-slate-700 dark:bg-slate-950/40"
                 {...field}
               />
               {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
@@ -114,7 +116,7 @@ function LoginFormInner({ className, ...props }: React.ComponentProps<"form">) {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   aria-invalid={fieldState.invalid}
-                  className="h-10 pr-10"
+                  className="h-10 rounded-xl border-slate-200 bg-slate-50/70 pr-10 focus-visible:bg-white dark:border-slate-700 dark:bg-slate-950/40"
                   placeholder="••••••••"
                   {...field}
                 />
@@ -133,7 +135,7 @@ function LoginFormInner({ className, ...props }: React.ComponentProps<"form">) {
         />
 
         <Field>
-          <Button type="submit" disabled={form.formState.isSubmitting} className="h-10">
+          <Button type="submit" disabled={form.formState.isSubmitting} className="h-10 rounded-xl shadow-sm shadow-indigo-600/20">
             {form.formState.isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" /> Signing in...

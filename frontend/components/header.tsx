@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { BookOpen, ChevronDown, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -51,11 +51,15 @@ export function Header() {
   const name = me?.display_name ?? "Account";
 
   return (
-    <header className="sticky top-0 z-40 w-full shrink-0 border-b border-border/60 bg-background/85 backdrop-blur-xl supports-backdrop-filter:bg-background/70">
+    <header className="sticky top-0 z-40 w-full shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl supports-backdrop-filter:bg-white/70 dark:border-slate-800 dark:bg-slate-950/85 dark:supports-backdrop-filter:bg-slate-950/70">
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-3 py-3 sm:px-4 lg:px-6">
         <div className="flex items-center gap-3">
-          <SidebarTrigger />
-          <Link href="/chat" className="hidden rounded-lg px-2 py-1 text-sm font-semibold tracking-tight hover:opacity-90 lg:block">
+          <SidebarTrigger className="rounded-xl" />
+          <Link
+            href="/library"
+            className="hidden items-center gap-1.5 rounded-lg px-2 py-1 font-serif text-base font-bold tracking-tight text-slate-900 hover:opacity-80 lg:flex dark:text-slate-100"
+          >
+            <BookOpen className="size-4 text-indigo-600 dark:text-indigo-300" />
             {PRODUCT.name}
           </Link>
 
@@ -71,7 +75,9 @@ export function Header() {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="gap-0 rounded-full p-1 hover:bg-muted/50 sm:gap-2 sm:px-2.5 sm:pr-3">
                   <Avatar className="size-8 shrink-0">
-                    <AvatarFallback>{initials(name)}</AvatarFallback>
+                    <AvatarFallback className="bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">
+                      {initials(name)}
+                    </AvatarFallback>
                   </Avatar>
                   <span className="hidden max-w-32 truncate text-sm font-semibold sm:block">{name}</span>
                   <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />

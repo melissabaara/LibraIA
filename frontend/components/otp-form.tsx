@@ -90,10 +90,10 @@ export function OtpForm() {
   return (
     <form onSubmit={verify} className="flex flex-col gap-6" noValidate>
       <div className="flex flex-col items-center gap-2 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <div className="flex size-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
           <ShieldCheck className="size-6" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">Two-step verification</h1>
+        <h1 className="font-serif text-3xl font-bold tracking-tight">Two-step verification</h1>
         <p className="text-sm text-balance text-muted-foreground">
           A 6-digit code was sent to your e-mail address. In development, open Mailpit on{" "}
           <code>http://localhost:8025</code>.
@@ -121,14 +121,14 @@ export function OtpForm() {
             onChange={(e) => setDigit(i, e.target.value)}
             onKeyDown={(e) => e.key === "Backspace" && !values[i] && i > 0 && inputs.current[i - 1]?.focus()}
             onFocus={(e) => e.target.select()}
-            className="size-12 text-center text-xl font-bold"
+            className="size-12 rounded-xl border-slate-200 bg-slate-50/70 text-center text-xl font-bold dark:border-slate-700 dark:bg-slate-950/40"
             aria-label={`Digit ${i + 1}`}
             disabled={busy}
           />
         ))}
       </div>
 
-      <Button type="submit" disabled={code.length !== DIGITS || busy} className="h-11">
+      <Button type="submit" disabled={code.length !== DIGITS || busy} className="h-11 rounded-xl shadow-sm shadow-indigo-600/20">
         {busy ? (
           <>
             <Loader2 className="size-4 animate-spin" /> Verifying...

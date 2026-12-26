@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Trash2, Upload } from "lucide-react";
+import { Eye, Files, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -171,24 +171,36 @@ export default function DocumentsPage() {
   ];
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col gap-4 overflow-auto p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex h-full w-full max-w-6xl flex-col gap-6 overflow-auto px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Documents</h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+            <Files className="size-3.5" /> Library files
+          </p>
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-50">Documents</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             PDF, Word, text and images. Text is extracted in the background, then searchable
             {listing && query ? ` (search: ${listing.mode === "typesense" ? "Typesense" : "database"})` : ""}.
           </p>
         </div>
         <div>
           <input ref={fileInput} type="file" multiple hidden onChange={(event) => void onFiles(event.target.files)} />
-          <Button onClick={() => fileInput.current?.click()} disabled={uploading}>
+          <Button className="h-10 rounded-xl px-4 shadow-sm shadow-indigo-600/20" onClick={() => fileInput.current?.click()} disabled={uploading}>
             <Upload className="size-4" /> {uploading ? "Uploading…" : "Upload"}
           </Button>
         </div>
       </div>
 
-      <Input type="search" placeholder="Search in titles and contents…" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search documents" />
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <Input
+          type="search"
+          className="h-10 rounded-xl border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-950/40"
+          placeholder="Search in titles and contents…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label="Search documents"
+        />
+      </div>
 
       <DataTable
         columns={columns}
