@@ -253,7 +253,8 @@ function describeCreateBook(action: ValidationAction): ValidationDescriptor {
     ),
     edit: {
       summarize: (edited) => `Add “${text(edited.title) || "a book"}”`,
-      // Same form as the catalogue page: it validates and previews files identically.
+      // Same form and validation as the catalogue page. The file field stays on the page until
+      // `create_book` accepts a document id (chat attachments, exercise 05).
       render: ({ onSubmit, onCancel }) => (
         <BookForm
           book={null}
