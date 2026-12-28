@@ -14,6 +14,12 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts", "features/**/*.test.ts", "app/**/*.test.ts", "components/**/*.test.tsx"],
+    include: [
+      "lib/**/*.test.ts",
+      "features/**/*.test.ts",
+      "features/**/*.test.tsx",
+      "app/**/*.test.ts",
+      "components/**/*.test.tsx",
+    ],
   },
 });
