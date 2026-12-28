@@ -89,13 +89,17 @@ class TestGetBook:
         book, _loan = lent_book
         data = json.loads(server.get_book(ctx_for(reader), str(book.pk)))
         assert data == {
-            "id": str(book.pk),
-            "title": "Fluent Python",
-            "author": "Luciano Ramalho",
-            "isbn": "978-1491946008",
-            "year": 2022,
-            "copies": 2,
-            "available": 0,
+            "type": "book",
+            "item": {
+                "id": str(book.pk),
+                "title": "Fluent Python",
+                "author": "Luciano Ramalho",
+                "isbn": "978-1491946008",
+                "year": 2022,
+                "copies": 2,
+                "available": 0,
+                "document": None,
+            },
         }
 
     def test_unknown_or_invalid_id_is_a_refusal_not_an_exception(self, reader):
@@ -108,70 +112,114 @@ class TestGetBook:
 
 class TestListMyLoans:
     def test_shows_only_the_users_active_loans(self, reader, active_loans):
-        rows = json.loads(server.list_my_loans(ctx_for(reader)))
-        assert len(rows) == 1
-        row = rows[0]
-        assert row["loan_id"] == str(active_loans.pk)
-        assert row["title"] == "Reader's book"
-        assert row["due_at"] == active_loans.due_at.isoformat()
+        data = json.loads(server.list_my_loans(ctx_for(reader)))
+        assert data["type"] == "loans"
+        assert data["total"] == 1
+        assert len(data["items"]) == 1
+        row = data["items"][0]
+        assert row["id"] == str(active_loans.pk)
+        assert row["book"] == str(active_loans.book.pk)
+        assert row["book_title"] == "Reader's book"
+        assert row["book_author"] == "A"
+        assert row["book_isbn"] == ""
+        assert row["due_at"] == active_loans.due_at.isoformat().replace("+00:00", "Z")
         assert row["is_overdue"] is True
         assert row["borrower"] == "reader"
-        assert set(row) == {"loan_id", "title", "due_at", "is_overdue", "borrower"}
+        assert set(row) == {
+            "id",
+            "book",
+            "book_title",
+            "book_author",
+            "book_isbn",
+            "borrower",
+            "borrowed_at",
+            "due_at",
+            "returned_at",
+            "is_overdue",
+        }
 
     def test_admin_sees_every_active_loan(self, library_admin, active_loans):
-        rows = json.loads(server.list_my_loans(ctx_for(library_admin)))
-        assert {row["title"] for row in rows} == {"Reader's book", "Bob's book"}
+        data = json.loads(server.list_my_loans(ctx_for(library_admin)))
+        assert {row["book_title"] for row in data["items"]} == {"Reader's book", "Bob's book"}
 
     def test_is_bounded_to_twenty_rows(self, reader):
         now = timezone.now()
         for i in range(25):
             book = Book.objects.create(title=f"Book {i:02d}", author="A", copies=1)
             Loan.objects.create(book=book, borrower=reader, due_at=now + timedelta(days=i + 1))
-        rows = json.loads(server.list_my_loans(ctx_for(reader)))
-        assert len(rows) == 20
+        data = json.loads(server.list_my_loans(ctx_for(reader)))
+        assert len(data["items"]) == 20
+        assert data["total"] == 25
 
 
 class TestListMyProjects:
     def test_shows_only_the_users_projects(self, reader, projects):
         mine, _other, _admin_project = projects
-        rows = json.loads(server.list_my_projects(ctx_for(reader)))
-        assert rows == [{"id": str(mine.pk), "name": "My project", "description": "Mine", "owner": "reader"}]
+        data = json.loads(server.list_my_projects(ctx_for(reader)))
+        assert data["type"] == "projects"
+        assert data["total"] == 1
+        row = data["items"][0]
+        assert {key: row[key] for key in ("id", "name", "description", "owner", "task_count", "open_count")} == {
+            "id": str(mine.pk),
+            "name": "My project",
+            "description": "Mine",
+            "owner": "reader",
+            "task_count": 0,
+            "open_count": 0,
+        }
+        assert set(row) == {"id", "name", "description", "owner", "task_count", "open_count", "created_at"}
 
     def test_admin_sees_every_project(self, library_admin, projects):
-        rows = json.loads(server.list_my_projects(ctx_for(library_admin)))
-        assert {row["name"] for row in rows} == {"My project", "Bob project", "Admin project"}
+        data = json.loads(server.list_my_projects(ctx_for(library_admin)))
+        assert {row["name"] for row in data["items"]} == {"My project", "Bob project", "Admin project"}
 
     def test_is_bounded_to_twenty_rows(self, reader):
         Project.objects.bulk_create([Project(owner=reader, name=f"Project {i:02d}") for i in range(25)])
-        rows = json.loads(server.list_my_projects(ctx_for(reader)))
-        assert len(rows) == 20
+        data = json.loads(server.list_my_projects(ctx_for(reader)))
+        assert len(data["items"]) == 20
+        assert data["total"] == 25
 
 
 class TestListMyTasks:
     def test_shows_only_the_users_tasks(self, reader, task_data):
-        rows = json.loads(server.list_my_tasks(ctx_for(reader)))
-        by_title = {row["title"]: row for row in rows}
+        data = json.loads(server.list_my_tasks(ctx_for(reader)))
+        assert data["type"] == "tasks"
+        assert data["total"] == 3
+        by_title = {row["title"]: row for row in data["items"]}
         assert set(by_title) == {"Write tests", "Read docs", "Done task"}
         assert by_title["Read docs"]["status"] == "DOING"
-        assert by_title["Read docs"]["project"] == "Reader's project"
+        assert by_title["Read docs"]["project"] == str(task_data["project"].pk)
+        assert by_title["Read docs"]["project_name"] == "Reader's project"
         assert by_title["Read docs"]["due_date"] == timezone.localdate().isoformat()
         assert by_title["Write tests"]["due_date"] is None
-        assert set(by_title["Write tests"]) == {"id", "title", "project", "status", "due_date"}
+        assert set(by_title["Write tests"]) == {
+            "id",
+            "project",
+            "project_name",
+            "title",
+            "description",
+            "status",
+            "due_date",
+            "completed_at",
+            "created_at",
+            "attachments",
+        }
 
     def test_filters_by_status_text_and_project(self, reader, task_data):
-        rows = json.loads(server.list_my_tasks(ctx_for(reader), status="DOING"))
-        assert [row["title"] for row in rows] == ["Read docs"]
-        rows = json.loads(server.list_my_tasks(ctx_for(reader), query="pytest"))
-        assert [row["title"] for row in rows] == ["Write tests"]
-        rows = json.loads(server.list_my_tasks(ctx_for(reader), project_id=str(task_data["project"].pk)))
+        def items(call):
+            return call["items"]
+
+        assert [row["title"] for row in items(json.loads(server.list_my_tasks(ctx_for(reader), status="DOING")))] == ["Read docs"]
+        assert [row["title"] for row in items(json.loads(server.list_my_tasks(ctx_for(reader), query="pytest")))] == ["Write tests"]
+        rows = items(json.loads(server.list_my_tasks(ctx_for(reader), project_id=str(task_data["project"].pk))))
         assert {row["title"] for row in rows} == {"Write tests", "Read docs", "Done task"}
         # Another user's project never reveals its tasks.
-        rows = json.loads(server.list_my_tasks(ctx_for(reader), project_id=str(task_data["other_project"].pk)))
+        rows = items(json.loads(server.list_my_tasks(ctx_for(reader), project_id=str(task_data["other_project"].pk))))
         assert rows == []
 
     def test_admin_sees_every_task(self, library_admin, task_data):
-        rows = json.loads(server.list_my_tasks(ctx_for(library_admin)))
-        assert {row["title"] for row in rows} == {"Write tests", "Read docs", "Done task", "Bob's task"}
+        data = json.loads(server.list_my_tasks(ctx_for(library_admin)))
+        assert {row["title"] for row in data["items"]} == {"Write tests", "Read docs", "Done task", "Bob's task"}
 
     def test_invalid_status_and_invalid_project_are_refusals(self, reader, task_data):
         data = json.loads(server.list_my_tasks(ctx_for(reader), status="NOPE"))
@@ -182,23 +230,41 @@ class TestListMyTasks:
     def test_is_bounded_to_twenty_rows(self, reader):
         project = Project.objects.create(owner=reader, name="Many tasks")
         Task.objects.bulk_create([Task(project=project, title=f"Task {i:02d}") for i in range(25)])
-        rows = json.loads(server.list_my_tasks(ctx_for(reader)))
-        assert len(rows) == 20
+        data = json.loads(server.list_my_tasks(ctx_for(reader)))
+        assert len(data["items"]) == 20
+        assert data["total"] == 25
 
 
 class TestSearchBooks:
     def test_returns_bounded_catalogue_rows(self, reader):
         Book.objects.bulk_create([Book(title=f"Catalogue {i:02d}", author="A", copies=1) for i in range(25)])
-        rows = json.loads(server.search_books(ctx_for(reader)))
-        assert len(rows) == 20
-        assert set(rows[0]) == {"id", "title", "author", "available"}
+        data = json.loads(server.search_books(ctx_for(reader)))
+        assert data["type"] == "books"
+        assert data["total"] == 25
+        assert len(data["items"]) == 20
+        assert set(data["items"][0]) == {"id", "title", "author", "isbn", "year", "copies", "available", "document"}
 
     def test_query_and_availability_filters(self, reader, lent_book):
         book, _loan = lent_book
-        rows = json.loads(server.search_books(ctx_for(reader), query="python"))
-        assert rows == [{"id": str(book.pk), "title": book.title, "author": book.author, "available": 0}]
-        rows = json.loads(server.search_books(ctx_for(reader), query="python", only_available=True))
-        assert rows == []  # every copy is currently lent
+        data = json.loads(server.search_books(ctx_for(reader), query="python"))
+        assert data == {
+            "type": "books",
+            "items": [
+                {
+                    "id": str(book.pk),
+                    "title": book.title,
+                    "author": book.author,
+                    "isbn": "978-1491946008",
+                    "year": 2022,
+                    "copies": 2,
+                    "available": 0,
+                    "document": None,
+                }
+            ],
+            "total": 1,
+        }
+        data = json.loads(server.search_books(ctx_for(reader), query="python", only_available=True))
+        assert data == {"type": "books", "items": [], "total": 0}  # every copy is currently lent
 
 
 class TestEveryToolChecksIdentity:

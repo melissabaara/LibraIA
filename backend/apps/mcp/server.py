@@ -15,12 +15,17 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Count, Q
 from mcp.server.mcpserver import Context, MCPServer
 
 from apps.library import services as library
+from apps.library.serializers import BookSerializer, LoanSerializer
 from apps.reading import services as reading
+from apps.reading.serializers import ReminderSerializer
 from apps.tasks import services as tasks
 from apps.tasks.models import Task
+from apps.tasks.serializers import ProjectSerializer, TaskSerializer
 
 # Must match `apps/chat/services/agui.py`: Django signs, the MCP server verifies.
 DELEGATION_SALT = "agent-delegation"
@@ -90,6 +95,11 @@ def _refusal(code: str, error: str) -> str:
     return json.dumps({"ok": False, "code": code, "error": error})
 
 
+def _dump(data) -> str:
+    """Serialize serializer output to JSON, encoding UUIDs and datetimes like DRF does."""
+    return json.dumps(data, cls=DjangoJSONEncoder)
+
+
 def _log_outcome(result: str) -> str:
     """Short outcome label for the tool-call log: "ok" or "refused:<code>"."""
     try:
@@ -127,13 +137,14 @@ def search_books(ctx: Context, query: str = "", only_available: bool = False) ->
     """Search the library catalogue by title, author, ISBN or document text.
 
     Use it whenever the user asks which books exist or whether a book is available.
-    Returns at most 20 books.
+    Returns at most 20 books, as `{"type": "books", "items": [...], "total": N}`
+    where each item has the same shape as `GET /api/library/books`.
     """
     user_from_context(ctx)
-    books = library.search_books(query, only_available)[:MAX_ROWS]
-    return json.dumps(
-        [{"id": str(b.id), "title": b.title, "author": b.author, "available": b.available} for b in books]
-    )
+    books = library.search_books(query, only_available)
+    total = books.count()
+    items = BookSerializer(books[:MAX_ROWS], many=True).data
+    return _dump({"type": "books", "items": items, "total": total})
 
 
 @logged_tool
@@ -143,22 +154,13 @@ def get_book(ctx: Context, book_id: str) -> str:
     Use it when the user asks about a specific book (ISBN, year, copies, availability)
     or to confirm details of a book returned by search_books.
     `book_id` must be an id returned by search_books.
+    Returns `{"type": "book", "item": {...}}` with the same shape as the REST API.
     """
     user_from_context(ctx)
     book = library.get_book(book_id)
     if book is None:
         return _refusal("book_not_found", "This book does not exist.")
-    return json.dumps(
-        {
-            "id": str(book.id),
-            "title": book.title,
-            "author": book.author,
-            "isbn": book.isbn,
-            "year": book.year,
-            "copies": book.copies,
-            "available": book.available,
-        }
-    )
+    return _dump({"type": "book", "item": BookSerializer(book).data})
 
 
 @logged_tool
@@ -166,23 +168,14 @@ def list_my_loans(ctx: Context) -> str:
     """List the current user's active (not yet returned) loans.
 
     Use it when the user asks what they have borrowed, when a loan is due, or
-    whether they are late. Returns at most 20 loans with their due date and an
-    overdue flag.
+    whether they are late. Returns at most 20 loans as
+    `{"type": "loans", "items": [...], "total": N}` using the REST loan serializer.
     """
     user = user_from_context(ctx)
-    loans = library.visible_loans(user).filter(returned_at__isnull=True)[:MAX_ROWS]
-    return json.dumps(
-        [
-            {
-                "loan_id": str(loan.id),
-                "title": loan.book.title,
-                "due_at": loan.due_at.isoformat(),
-                "is_overdue": loan.is_overdue,
-                "borrower": loan.borrower.username,
-            }
-            for loan in loans
-        ]
-    )
+    loans = library.visible_loans(user).filter(returned_at__isnull=True)
+    total = loans.count()
+    items = LoanSerializer(loans[:MAX_ROWS], many=True).data
+    return _dump({"type": "loans", "items": items, "total": total})
 
 
 @logged_tool
@@ -190,21 +183,19 @@ def list_my_projects(ctx: Context) -> str:
     """List the current user's projects (names and descriptions).
 
     Use it when the user asks which projects they have, or before filtering
-    tasks with list_my_tasks. Returns at most 20 projects.
+    tasks with list_my_tasks. Returns at most 20 projects as
+    `{"type": "projects", "items": [...], "total": N}` using the REST serializer.
     """
     user = user_from_context(ctx)
-    projects = tasks.visible_projects(user).select_related("owner")[:MAX_ROWS]
-    return json.dumps(
-        [
-            {
-                "id": str(project.id),
-                "name": project.name,
-                "description": project.description,
-                "owner": project.owner.username,
-            }
-            for project in projects
-        ]
+    projects = (
+        tasks.visible_projects(user)
+        .select_related("owner")
+        .annotate(task_count=Count("tasks"), open_count=Count("tasks", filter=~Q(tasks__status=Task.Status.DONE)))
+        .order_by("name", "pk")
     )
+    total = projects.count()
+    items = ProjectSerializer(projects[:MAX_ROWS], many=True).data
+    return _dump({"type": "projects", "items": items, "total": total})
 
 
 @logged_tool
@@ -214,26 +205,19 @@ def list_my_tasks(ctx: Context, status: str = "", query: str = "", project_id: s
     Use it when the user asks what they have to do, their pending tasks, or the
     tasks of a project. `status` is one of TODO, DOING, DONE. `query` matches
     the title and description. `project_id` is an id returned by list_my_projects.
-    Returns at most 20 tasks.
+    Returns at most 20 tasks as `{"type": "tasks", "items": [...], "total": N}`
+    using the REST task serializer.
     """
     user = user_from_context(ctx)
     if status and status not in Task.Status.values:
         return _refusal("invalid_status", f"Status must be one of {', '.join(Task.Status.values)}.")
     try:
-        found = tasks.search_tasks(user, project=project_id or None, status=status, query=query)[:MAX_ROWS]
-        rows = [
-            {
-                "id": str(task.id),
-                "title": task.title,
-                "project": task.project.name,
-                "status": task.status,
-                "due_date": task.due_date.isoformat() if task.due_date else None,
-            }
-            for task in found
-        ]
+        found = tasks.search_tasks(user, project=project_id or None, status=status, query=query)
+        total = found.count()
+        items = TaskSerializer(found[:MAX_ROWS], many=True).data
     except (ValidationError, ValueError, TypeError):
         return _refusal("project_not_found", "This project does not exist.")
-    return json.dumps(rows)
+    return _dump({"type": "tasks", "items": items, "total": total})
 
 
 @logged_tool
@@ -444,24 +428,14 @@ def list_reminders(ctx: Context, query: str = "", upcoming: bool = False) -> str
     """List the current user's reading reminders, optionally filtered by text or upcoming only.
 
     Use it when the user asks what reminders they have, what is coming up, or to find
-    a reminder id. Returns at most 20 reminders with their id, title, note, date/time
-    and optional book.
+    a reminder id. Returns at most 20 reminders as
+    `{"type": "reminders", "items": [...], "total": N}` using the REST serializer.
     """
     user = user_from_context(ctx)
-    reminders = reading.search_reminders(user, query=query, upcoming=upcoming)[:MAX_ROWS]
-    return json.dumps(
-        [
-            {
-                "id": str(reminder.id),
-                "title": reminder.title,
-                "note": reminder.note,
-                "remind_at": reminder.remind_at.isoformat(),
-                "book_id": str(reminder.book_id) if reminder.book_id else None,
-                "book_title": reminder.book.title if reminder.book else None,
-            }
-            for reminder in reminders
-        ]
-    )
+    reminders = reading.search_reminders(user, query=query, upcoming=upcoming)
+    total = reminders.count()
+    items = ReminderSerializer(reminders[:MAX_ROWS], many=True).data
+    return _dump({"type": "reminders", "items": items, "total": total})
 
 
 @logged_tool

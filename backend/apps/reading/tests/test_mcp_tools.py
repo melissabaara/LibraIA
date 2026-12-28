@@ -74,30 +74,37 @@ class TestListReminders:
     def test_lists_only_the_users_reminders(self, reader, bob, future):
         mine = services.create_reminder(reader, title="Mine", remind_at=future, note="Evening")
         services.create_reminder(bob, title="Bob's", remind_at=future)
-        rows = call(server.list_reminders, reader)
-        assert rows == [
-            {
-                "id": str(mine.pk),
-                "title": "Mine",
-                "note": "Evening",
-                "remind_at": mine.remind_at.isoformat(),
-                "book_id": None,
-                "book_title": None,
-            }
-        ]
+        data = call(server.list_reminders, reader)
+        assert data["type"] == "reminders"
+        assert data["total"] == 1
+        row = data["items"][0]
+        assert row["id"] == str(mine.pk)
+        assert row["title"] == "Mine"
+        assert row["note"] == "Evening"
+        assert row["remind_at"] == mine.remind_at.isoformat().replace("+00:00", "Z")
+        assert row["book"] is None
+        assert row["book_title"] is None
+        assert set(row) == {"id", "title", "note", "remind_at", "book", "book_title", "created_at", "updated_at"}
 
     def test_filters_by_text_and_upcoming(self, reader, future):
         soon = services.create_reminder(reader, title="Read Python", remind_at=timezone.now() + timedelta(days=1))
         old = Reminder.objects.create(owner=reader, title="Old Python", remind_at=timezone.now() - timedelta(days=1))
-        assert {row["id"] for row in call(server.list_reminders, reader, query="python")} == {str(soon.pk), str(old.pk)}
-        assert [row["id"] for row in call(server.list_reminders, reader, upcoming=True)] == [str(soon.pk)]
-        assert [row["id"] for row in call(server.list_reminders, reader, query="python", upcoming=True)] == [str(soon.pk)]
+        assert {row["id"] for row in call(server.list_reminders, reader, query="python")["items"]} == {
+            str(soon.pk),
+            str(old.pk),
+        }
+        assert [row["id"] for row in call(server.list_reminders, reader, upcoming=True)["items"]] == [str(soon.pk)]
+        assert [row["id"] for row in call(server.list_reminders, reader, query="python", upcoming=True)["items"]] == [
+            str(soon.pk)
+        ]
 
     def test_is_bounded_to_twenty_rows(self, reader, future):
         Reminder.objects.bulk_create(
             [Reminder(owner=reader, title=f"Reminder {i:02d}", remind_at=future + timedelta(hours=i)) for i in range(25)]
         )
-        assert len(call(server.list_reminders, reader)) == 20
+        data = call(server.list_reminders, reader)
+        assert len(data["items"]) == 20
+        assert data["total"] == 25
 
 
 class TestCreateReminder:
