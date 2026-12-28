@@ -7,9 +7,12 @@ A reusable AI chat: it knows **no business domain**. Everything specific to your
 
 | File | Role |
 |---|---|
-| `config.ts` | The contract with the host app: name, runtime route, labels, suggestions. |
+| `config.ts` | The contract with the host app: name, runtime route, labels, suggestions, validations, tool renderers. |
 | `ui/assistant-provider.tsx` | `<CopilotKit>`, to mount once in the layout of the signed-in pages. |
 | `ui/assistant-chat.tsx` | The chat page (`<CopilotChat>`), a single session. |
+| `ui/validations.tsx` | Human-in-the-loop confirmation cards (`useInterrupt`) and the decision trace. |
+| `ui/tool-renderers.tsx` | Registers the host-provided read-tool renderers (`useRenderTool`) and the `*` fallback. |
+| `ui/document-summary.tsx` | Presentational cited-passage card used by RAG renderers. |
 | `server/runtime.ts` | The CopilotKit runtime on the Next side (the BFF): an `HttpAgent` towards Django. |
 | `theme.css` | Theme scoped to `.assistant-scope` (the accent follows `--primary`). |
 
@@ -28,10 +31,11 @@ script of the page.
 ## What is deliberately missing (your exercises)
 
 - conversation list and generated title → exercise 6;
-- human-validation cards (`useInterrupt`) → exercise 3;
-- rendering of a tool (`useRenderTool`) → exercise 4 (after the tools of exercises 1 and 2);
 - attachments → exercise 5;
 - RAG over the documents → exercise 7.
+
+Human-validation cards (`useInterrupt`) and tool renderers (`useRenderTool`) are already here; the host app supplies their
+business content through `AssistantConfig` (`validations` and `toolRenderers`).
 
 ## Boundary rule
 

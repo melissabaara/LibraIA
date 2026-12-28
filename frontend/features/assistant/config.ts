@@ -1,13 +1,13 @@
 import type { CopilotChatLabels } from "@copilotkit/react-core/v2";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
+import type { ZodType } from "zod";
 
 /**
  * Contract between the assistant module and the app hosting it.
  *
  * The module holds NO business knowledge: the assistant name, the first
  * suggestions, the routes and the human-validation descriptions all come from
- * this config. Later exercises add fields here (tool renderers, conversation
- * list URL...).
+ * this config. Later exercises add fields here (conversation list URL...).
  */
 export type AssistantSuggestion = { title: string; message: string };
 
@@ -39,16 +39,53 @@ export type ValidationDescriptor = {
   /** Deletions are always confirmed in a dialog. */
   destructive?: boolean;
   /** Present when the user may edit the arguments before approving. */
-  edit?: {
-    fields: ValidationField[];
-    initialValues: Record<string, string>;
-    /** Check the edited values; return a message, or null when valid. */
-    validate?: (values: Record<string, string>) => string | null;
-    /** Build the tool arguments from the edited values. */
-    toArgs: (values: Record<string, string>) => Record<string, unknown>;
-    /** Summary for the trace once the arguments were edited. */
-    summarize?: (args: Record<string, unknown>) => string;
-  };
+  edit?: ValidationEdit;
+};
+
+/** Props given to a host-provided edit form (for example the catalogue's `BookForm`). */
+export type ValidationEditProps = {
+  submitting: boolean;
+  /** Send the edited tool arguments as the user's decision. */
+  onSubmit: (args: Record<string, unknown>) => void;
+  onCancel: () => void;
+};
+
+export type ValidationFieldEdit = {
+  fields: ValidationField[];
+  initialValues: Record<string, string>;
+  /** Check the edited values; return a message, or null when valid. */
+  validate?: (values: Record<string, string>) => string | null;
+  /** Build the tool arguments from the edited values. */
+  toArgs: (values: Record<string, string>) => Record<string, unknown>;
+  /** Summary for the trace once the arguments were edited. */
+  summarize?: (args: Record<string, unknown>) => string;
+};
+
+export type ValidationCustomEdit = {
+  /** Host-provided form; it owns its own validation and calls `onSubmit` with the tool arguments. */
+  render: (props: ValidationEditProps) => ReactNode;
+  /** Summary for the trace once the arguments were edited. */
+  summarize?: (args: Record<string, unknown>) => string;
+};
+
+export type ValidationEdit = ValidationFieldEdit | ValidationCustomEdit;
+
+/** What `render` receives for a tool call in the chat. `parameters` is {} while streaming. */
+export type ToolRendererProps = {
+  name: string;
+  toolCallId: string;
+  status: "inProgress" | "executing" | "complete";
+  parameters: Record<string, unknown>;
+  /** Only present when `status === "complete"`. */
+  result: string | undefined;
+};
+
+/** One renderer of a read tool's result (registered with `useRenderTool`). */
+export type AssistantToolRenderer = {
+  name: string;
+  /** Zod (or Standard Schema) schema of the tool arguments. */
+  parameters: ZodType;
+  render: (props: ToolRendererProps) => ReactElement | null;
 };
 
 export type AssistantValidationsConfig = {
@@ -76,4 +113,9 @@ export type AssistantConfig = {
    * add it in the client page that renders `AssistantChat`.
    */
   validations?: AssistantValidationsConfig;
+  /**
+   * Read-tool result renderers (book cards, task lists...). Host-specific JSX,
+   * so add them in the client page like `validations`, never in the layout.
+   */
+  toolRenderers?: AssistantToolRenderer[];
 };
