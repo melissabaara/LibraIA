@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DocumentPreviewDialog } from "@/components/document-preview";
 import { BookCover } from "@/components/library/book-cover";
-import { BookForm } from "@/components/library/book-form";
+import { BookForm, type BookPayload } from "@/components/library/book-form";
 import type { Book, Loan } from "@/components/library/book-types";
 import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,18 @@ export default function LibraryPage() {
     if (result.ok) toast.success(success);
     else if (!result.silent) toast.error(result.message); // e.g. "No copy of this book is available right now."
     await Promise.all([catalogue.refresh(), loadLoans()]);
+  }
+
+  async function submitBook(book: Book | null, payload: BookPayload): Promise<string | null> {
+    const result = await apiJson<Book>(book ? `/api/library/books/${book.id}` : "/api/library/books", {
+      method: book ? "PATCH" : "POST",
+      json: payload,
+      fallback: "Could not save the book.",
+    });
+    if (!result.ok) return result.message;
+    toast.success(book ? "Book updated" : "Book added");
+    void catalogue.refresh();
+    return null;
   }
 
   async function confirmDelete() {
@@ -375,8 +387,8 @@ export default function LibraryPage() {
       {editing && (
         <BookForm
           book={editing === "new" ? null : editing}
+          submit={(payload) => submitBook(editing === "new" ? null : editing, payload)}
           onClose={() => setEditing(null)}
-          onSaved={() => void catalogue.refresh()}
         />
       )}
       <DocumentPreviewDialog document={preview} onClose={() => setPreview(null)} />

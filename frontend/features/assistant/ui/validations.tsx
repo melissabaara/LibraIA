@@ -24,8 +24,10 @@ import { cn } from "@/lib/utils";
 import type {
   AssistantValidationsConfig,
   ValidationAction,
+  ValidationCustomEdit,
   ValidationDescriptor,
   ValidationField,
+  ValidationFieldEdit,
 } from "../config";
 import {
   buildDecisionPayload,
@@ -144,30 +146,30 @@ function WriteToolTrace({ name }: { name: string }) {
 
 function EditForm({
   descriptor,
+  edit,
   submitting,
   onSubmit,
   onCancel,
 }: {
   descriptor: ValidationDescriptor;
+  edit: ValidationFieldEdit;
   submitting: boolean;
   onSubmit: (choice: ChosenDecision) => void;
   onCancel: () => void;
 }) {
-  const edit = descriptor.edit;
   const idPrefix = useId();
-  const [values, setValues] = useState<Record<string, string>>(() => ({ ...(edit?.initialValues ?? {}) }));
+  const [values, setValues] = useState<Record<string, string>>(() => ({ ...edit.initialValues }));
   const [error, setError] = useState<string | null>(null);
-  if (!edit) return null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const message = edit?.validate?.(values) ?? null;
+    const message = edit.validate?.(values) ?? null;
     if (message) {
       setError(message);
       return;
     }
-    const args = edit!.toArgs(values);
-    const summary = edit!.summarize ? edit!.summarize(args) : descriptor.summary;
+    const args = edit.toArgs(values);
+    const summary = edit.summarize ? edit.summarize(args) : descriptor.summary;
     setError(null);
     onSubmit({ type: "edit", descriptor, args, summary });
   }
@@ -227,6 +229,21 @@ function EditForm({
       </div>
     </form>
   );
+}
+
+/** Renders a host-provided edit form (e.g. the catalogue's `BookForm`). */
+function CustomEditForm({
+  edit,
+  submitting,
+  onSubmit,
+  onCancel,
+}: {
+  edit: ValidationCustomEdit;
+  submitting: boolean;
+  onSubmit: (args: Record<string, unknown>) => void;
+  onCancel: () => void;
+}) {
+  return <>{edit.render({ submitting, onSubmit, onCancel })}</>;
 }
 
 type HitlPromptProps = {
@@ -340,20 +357,35 @@ function HitlPrompt({ parsed, agent, resolve, validations, onDecided }: HitlProm
   if (actions.length === 1) {
     const descriptor = descriptors[0];
     const action = actions[0];
+    const edit = descriptor.edit;
     return (
       <PromptShell>
         <p className="font-medium">{descriptor.title}</p>
         <div className="mt-2">{descriptor.details}</div>
-        {editing === 0 && descriptor.edit ? (
-          <EditForm
-            descriptor={descriptor}
-            submitting={submitting}
-            onSubmit={(choice) => {
-              setEditing(null);
-              choose(0, choice);
-            }}
-            onCancel={() => setEditing(null)}
-          />
+        {editing === 0 && edit ? (
+          "render" in edit ? (
+            <CustomEditForm
+              edit={edit}
+              submitting={submitting}
+              onSubmit={(args) => {
+                const summary = edit.summarize?.(args) ?? descriptor.summary;
+                setEditing(null);
+                choose(0, { type: "edit", descriptor, args, summary });
+              }}
+              onCancel={() => setEditing(null)}
+            />
+          ) : (
+            <EditForm
+              descriptor={descriptor}
+              edit={edit}
+              submitting={submitting}
+              onSubmit={(choice) => {
+                setEditing(null);
+                choose(0, choice);
+              }}
+              onCancel={() => setEditing(null)}
+            />
+          )
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
             {action.allowed.includes("approve") && (
@@ -361,7 +393,7 @@ function HitlPrompt({ parsed, agent, resolve, validations, onDecided }: HitlProm
                 {submitting ? "Sending…" : "Approve"}
               </Button>
             )}
-            {action.allowed.includes("edit") && descriptor.edit && (
+            {action.allowed.includes("edit") && edit && (
               <Button size="sm" variant="outline" disabled={submitting} onClick={() => setEditing(0)}>
                 Edit
               </Button>
@@ -385,6 +417,7 @@ function HitlPrompt({ parsed, agent, resolve, validations, onDecided }: HitlProm
       <div className="mt-3 flex flex-col gap-2">
         {actions.map((action, index) => {
           const descriptor = descriptors[index];
+          const edit = descriptor.edit;
           const choice = choices[index];
           return (
             <div key={`${action.key}-${index}`} className="rounded-md border border-border p-3">
@@ -395,16 +428,30 @@ function HitlPrompt({ parsed, agent, resolve, validations, onDecided }: HitlProm
                   Selected: {DECISION_LABELS[choice.type]}
                 </p>
               )}
-              {editing === index && descriptor.edit ? (
-                <EditForm
-                  descriptor={descriptor}
-                  submitting={submitting}
-                  onSubmit={(edited) => {
-                    setEditing(null);
-                    choose(index, edited);
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
+              {editing === index && edit ? (
+                "render" in edit ? (
+                  <CustomEditForm
+                    edit={edit}
+                    submitting={submitting}
+                    onSubmit={(args) => {
+                      const summary = edit.summarize?.(args) ?? descriptor.summary;
+                      setEditing(null);
+                      choose(index, { type: "edit", descriptor, args, summary });
+                    }}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <EditForm
+                    descriptor={descriptor}
+                    edit={edit}
+                    submitting={submitting}
+                    onSubmit={(edited) => {
+                      setEditing(null);
+                      choose(index, edited);
+                    }}
+                    onCancel={() => setEditing(null)}
+                  />
+                )
               ) : descriptor.destructive ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {action.allowed.includes("approve") && (
@@ -440,7 +487,7 @@ function HitlPrompt({ parsed, agent, resolve, validations, onDecided }: HitlProm
                       Approve
                     </Button>
                   )}
-                  {action.allowed.includes("edit") && descriptor.edit && (
+                  {action.allowed.includes("edit") && edit && (
                     <Button
                       size="sm"
                       variant={choice?.type === "edit" ? "default" : "outline"}

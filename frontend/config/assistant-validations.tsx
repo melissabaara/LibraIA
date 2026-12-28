@@ -2,11 +2,11 @@
 
 import type { ReactNode } from "react";
 
+import { BookForm } from "@/components/library/book-form";
 import type {
   AssistantValidationsConfig,
   ValidationAction,
   ValidationDescriptor,
-  ValidationField,
 } from "@/features/assistant";
 import { apiJson } from "@/lib/api-fetch";
 
@@ -150,19 +150,6 @@ function requireText(values: Record<string, string>, key: string, label: string)
   return values[key]?.trim() ? null : `${label} is required.`;
 }
 
-function integerAtLeast(
-  values: Record<string, string>,
-  key: string,
-  label: string,
-  min: number,
-): string | null {
-  const raw = values[key]?.trim() ?? "";
-  const parsed = Number(raw);
-  return /^\d+$/.test(raw) && Number.isSafeInteger(parsed) && parsed >= min
-    ? null
-    : `${label} must be a whole number of at least ${min}.`;
-}
-
 function validDate(values: Record<string, string>, key: string, label: string): string | null {
   const raw = values[key]?.trim() ?? "";
   if (!raw) return null;
@@ -250,13 +237,6 @@ function describeCreateBook(action: ValidationAction): ValidationDescriptor {
   const title = text(args.title).trim();
   const author = text(args.author).trim();
   const displayTitle = title || "Untitled book";
-  const fields: ValidationField[] = [
-    { name: "title", label: "Title", type: "text", required: true },
-    { name: "author", label: "Author", type: "text", required: true },
-    { name: "isbn", label: "ISBN", type: "text" },
-    { name: "year", label: "Year", type: "number", min: 0 },
-    { name: "copies", label: "Copies", type: "number", required: true, min: 1 },
-  ];
   return {
     title: "Add this book to the catalogue?",
     summary: `Add “${displayTitle}”`,
@@ -272,30 +252,32 @@ function describeCreateBook(action: ValidationAction): ValidationDescriptor {
       />
     ),
     edit: {
-      fields,
-      initialValues: {
-        title: text(args.title),
-        author: text(args.author),
-        isbn: text(args.isbn),
-        year: args.year != null ? text(args.year) : "",
-        copies: args.copies != null ? text(args.copies) : "1",
-      },
-      validate: (values) =>
-        requireText(values, "title", "A title") ??
-        requireText(values, "author", "An author") ??
-        (values.year?.trim() ? integerAtLeast(values, "year", "The year", 0) : null) ??
-        integerAtLeast(values, "copies", "Copies", 1),
-      toArgs: (values) => {
-        const year = values.year?.trim();
-        return {
-          title: values.title.trim(),
-          author: values.author.trim(),
-          isbn: values.isbn?.trim() ?? "",
-          copies: Number(values.copies),
-          ...(year ? { year: Number(year) } : {}),
-        };
-      },
-      summarize: (args) => `Add “${text(args.title) || "a book"}”`,
+      summarize: (edited) => `Add “${text(edited.title) || "a book"}”`,
+      // Same form as the catalogue page: it validates and previews files identically.
+      render: ({ onSubmit, onCancel }) => (
+        <BookForm
+          book={null}
+          showDocumentField={false}
+          initialValues={{
+            title: text(args.title),
+            author: text(args.author),
+            isbn: text(args.isbn),
+            year: args.year != null ? text(args.year) : null,
+            copies: args.copies != null ? text(args.copies) : 1,
+          }}
+          submit={async (payload) => {
+            onSubmit({
+              title: payload.title,
+              author: payload.author,
+              isbn: payload.isbn,
+              copies: payload.copies,
+              ...(payload.year != null ? { year: payload.year } : {}),
+            });
+            return null;
+          }}
+          onClose={onCancel}
+        />
+      ),
     },
   };
 }

@@ -1,25 +1,49 @@
 "use client";
 
-import { toast } from "sonner";
-
 import { DocumentField, isUploading } from "@/components/document-field";
 import { FormDialog } from "@/components/form-dialog";
 import type { Book } from "@/components/library/book-types";
-import { apiJson } from "@/lib/api-fetch";
 import { fieldDocumentFrom, provisionalIds } from "@/lib/document-upload";
 import { useProvisionalDocuments } from "@/lib/use-provisional-documents";
+
+/** What the form sends to whoever submits it (the catalogue page or the chat confirmation). */
+export type BookPayload = {
+  title: string;
+  author: string;
+  isbn: string;
+  year: number | null;
+  copies: number;
+  /** Only present when the file field is shown (catalogue page). */
+  document_id?: string | null;
+};
+
+export type BookFormInitial = {
+  title?: string;
+  author?: string;
+  isbn?: string;
+  year?: number | string | null;
+  copies?: number | string | null;
+};
 
 type Props = {
   /** The book to edit, or null to create one. */
   book: Book | null;
+  /** Starting values when creating from a pre-filled source (e.g. a chat tool call). */
+  initialValues?: BookFormInitial;
+  /** The container decides what "submit" means. Return an error message, or null when accepted. */
+  submit: (payload: BookPayload) => Promise<string | null>;
   onClose: () => void;
-  /** Called after the server accepted the form (reload the list here). */
-  onSaved: () => void;
+  /** The catalogue page shows the file field; chat creation attaches files in exercise 5. */
+  showDocumentField?: boolean;
 };
 
 /**
  * Create / edit a book (admin). Mount it ONLY while it is open: closing it
  * unmounts it, which abandons any file uploaded but never saved.
+ *
+ * The API call and the success toast are injected through `submit`, so the
+ * exact same form (validation, provisional files, errors) is used by the
+ * catalogue page and by the chat confirmation card.
  *
  * Provisional upload flow: the file is uploaded when picked (DocumentField),
  * the form sends `document_id` on submit, and the server attaches it.
@@ -27,30 +51,27 @@ type Props = {
  *   - `null`                = remove it
  *   - a new id              = replace it
  */
-export function BookForm({ book, onClose, onSaved }: Props) {
+export function BookForm({ book, initialValues, submit, onClose, showDocumentField = true }: Props) {
   const { documents, setDocuments, markSubmitted } = useProvisionalDocuments(book?.document ? [fieldDocumentFrom(book.document)] : []);
+  const seed = book ?? initialValues;
 
-  async function submit(values: Record<string, string>): Promise<string | null> {
-    const payload: Record<string, unknown> = {
+  async function handleSubmit(values: Record<string, string>): Promise<string | null> {
+    const payload: BookPayload = {
       title: values.title,
       author: values.author,
       isbn: values.isbn ?? "",
       year: values.year ? Number(values.year) : null,
       copies: values.copies ? Number(values.copies) : 1,
     };
-    const [newId] = provisionalIds(documents);
-    if (newId) payload.document_id = newId;
-    else if (book?.document && documents.length === 0) payload.document_id = null;
+    if (showDocumentField) {
+      const [newId] = provisionalIds(documents);
+      if (newId) payload.document_id = newId;
+      else if (book?.document && documents.length === 0) payload.document_id = null;
+    }
 
-    const result = await apiJson(book ? `/api/library/books/${book.id}` : "/api/library/books", {
-      method: book ? "PATCH" : "POST",
-      json: payload,
-      fallback: "Could not save the book.",
-    });
-    if (!result.ok) return result.message; // the dialog stays open, the upload stays usable
+    const error = await submit(payload);
+    if (error) return error; // the dialog stays open, the upload stays usable
     markSubmitted();
-    toast.success(book ? "Book updated" : "Book added");
-    onSaved();
     return null;
   }
 
@@ -67,16 +88,26 @@ export function BookForm({ book, onClose, onSaved }: Props) {
         { name: "copies", label: "Copies", type: "number", required: true, min: 1 },
       ]}
       initialValues={{
-        title: book?.title ?? "",
-        author: book?.author ?? "",
-        isbn: book?.isbn ?? "",
-        year: book?.year != null ? String(book.year) : "",
-        copies: String(book?.copies ?? 1),
+        title: seed?.title ?? "",
+        author: seed?.author ?? "",
+        isbn: seed?.isbn ?? "",
+        year: seed?.year != null && seed.year !== "" ? String(seed.year) : "",
+        copies: String(seed?.copies ?? 1),
       }}
       submitLabel={book ? "Save changes" : "Add book"}
       submitDisabled={isUploading(documents)}
-      onSubmit={submit}
-      extra={<DocumentField label="Book file" value={documents} onChange={setDocuments} accept=".pdf,.docx,.txt,.png,.jpg,.jpeg" hint="Optional: a PDF, an image or a Word file." />}
+      onSubmit={handleSubmit}
+      extra={
+        showDocumentField ? (
+          <DocumentField
+            label="Book file"
+            value={documents}
+            onChange={setDocuments}
+            accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
+            hint="Optional: a PDF, an image or a Word file."
+          />
+        ) : undefined
+      }
     />
   );
 }
