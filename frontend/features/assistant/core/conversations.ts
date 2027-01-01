@@ -1,3 +1,5 @@
+import type { Message } from "@ag-ui/client";
+
 /** A conversation as Django's list endpoint returns it. */
 export type ConversationSummary = {
   id: string;
@@ -5,6 +7,18 @@ export type ConversationSummary = {
   last_message_at: string | null;
   created_at: string;
   updated_at: string;
+};
+
+/** One stored message of a conversation (our own transcript, not the checkpointer). */
+export type ConversationMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+};
+
+export type ConversationDetail = ConversationSummary & {
+  messages: ConversationMessage[];
 };
 
 /** `EnvelopePagination` response of `GET /api/v1/chat/conversations`. */
@@ -31,4 +45,15 @@ export function conversationIdFromSearch(search: string): string | null {
 
 export function conversationTitle(conversation: Pick<ConversationSummary, "title">): string {
   return conversation.title.trim() || UNTITLED_CONVERSATION;
+}
+
+/** Rebuild AG-UI messages from Django's stored transcript for `<CopilotChat>`. */
+export function toAgentMessages(messages: ConversationMessage[]): Message[] {
+  return messages
+    .filter((message) => message.role === "user" || message.role === "assistant")
+    .map((message) => ({
+      id: String(message.id),
+      role: message.role,
+      content: message.content,
+    }));
 }

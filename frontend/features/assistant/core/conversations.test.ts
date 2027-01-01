@@ -4,6 +4,7 @@ import {
   conversationIdFromSearch,
   conversationTitle,
   isConversationId,
+  toAgentMessages,
   UNTITLED_CONVERSATION,
 } from "./conversations";
 
@@ -22,5 +23,16 @@ describe("conversation helpers", () => {
     expect(conversationTitle({ title: "" })).toBe(UNTITLED_CONVERSATION);
     expect(conversationTitle({ title: "  " })).toBe(UNTITLED_CONVERSATION);
     expect(conversationTitle({ title: "Library hours" })).toBe("Library hours");
+  });
+
+  it("maps the stored transcript to AG-UI messages", () => {
+    const messages = toAgentMessages([
+      { id: 1, role: "user", content: "Hello", created_at: "2026-01-01T00:00:00Z" },
+      { id: 2, role: "assistant", content: "Hi!", created_at: "2026-01-01T00:00:01Z" },
+    ]);
+    expect(messages).toEqual([
+      { id: "1", role: "user", content: "Hello" },
+      { id: "2", role: "assistant", content: "Hi!" },
+    ]);
   });
 });
