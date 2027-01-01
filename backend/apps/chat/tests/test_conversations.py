@@ -1,14 +1,23 @@
-﻿"""Conversations: ownership, ordering and REST API."""
+﻿"""Conversations: ownership, ordering, API, stored transcript and title task."""
 from __future__ import annotations
 
+import asyncio
+import json
+import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.test import AsyncClient
 from django.utils import timezone
 
 from apps.chat import services
 from apps.chat.models import ChatMessage, Conversation
+
+
+def frame(event: dict) -> bytes:
+    return f"data: {json.dumps(event)}\n\n".encode()
 
 
 @pytest.fixture
@@ -116,3 +125,57 @@ class TestConversationApi:
         assert not Conversation.objects.filter(pk=conversation.pk).exists()
 
 
+@pytest.mark.django_db(transaction=True)
+class TestChatViewPersistence:
+    def test_first_run_creates_conversation_and_stores_transcript(self, admin_user):
+        thread_id = str(uuid.uuid4())
+        run_started = {"type": "RUN_STARTED", "threadId": "t", "runId": "r"}
+        token = {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m", "delta": "Welcome!"}
+        finished = {"type": "RUN_FINISHED", "threadId": "t", "runId": "r"}
+
+        async def agent(*_a, **_k):
+            yield frame(run_started)
+            yield frame(token)
+            yield frame(finished)
+
+        async def scenario():
+            client = AsyncClient()
+            await client.aforce_login(admin_user)
+            body = {
+                "messages": [{"id": "1", "role": "user", "content": "What can you do?"}],
+                "threadId": thread_id,
+                "runId": "r",
+            }
+            with patch("apps.chat.services.agui.async_proxy_stream", agent):
+                response = await client.post("/api/v1/chat/agui", body, content_type="application/json")
+                async for _chunk in response.streaming_content:
+                    pass
+            return response
+
+        response = asyncio.run(scenario())
+        assert response.status_code == 200
+        conversation = Conversation.objects.get(pk=thread_id)
+        assert conversation.user_id == admin_user.pk
+        assert list(conversation.messages.values_list("role", "content")) == [
+            ("user", "What can you do?"),
+            ("assistant", "Welcome!"),
+        ]
+        assert conversation.last_message_at is not None
+
+    def test_another_users_thread_id_is_404(self, admin_user, bob_user):
+        thread_id = str(uuid.uuid4())
+        Conversation.objects.create(pk=thread_id, user=admin_user)
+
+        async def scenario():
+            client = AsyncClient()
+            await client.aforce_login(bob_user)
+            body = {
+                "messages": [{"id": "1", "role": "user", "content": "Hello"}],
+                "threadId": thread_id,
+                "runId": "r",
+            }
+            return await client.post("/api/v1/chat/agui", body, content_type="application/json")
+
+        response = asyncio.run(scenario())
+        assert response.status_code == 404
+        assert response.json()["code"] == "conversation_not_found"

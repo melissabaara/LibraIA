@@ -1,6 +1,7 @@
 """Chat gateway and conversation API."""
 import logging
 
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.http import JsonResponse, StreamingHttpResponse
 from rest_framework import status
@@ -52,6 +53,16 @@ def _error(message: str, code: str, http_status: int) -> JsonResponse:
     return JsonResponse({"error": message, "code": code}, status=http_status)
 
 
+def _after_run(conversation_id, user_id: int, payload: dict, assistant_text: str) -> None:
+    """Persist the turn (runs in a worker thread)."""
+    services.record_turn(
+        conversation_id,
+        user_id=user_id,
+        user_text=services.last_user_message(payload),
+        assistant_text=assistant_text,
+    )
+
+
 class AgentAguiView(APIView):
     """POST /api/v1/chat/agui: AG-UI entry point used by CopilotKit's `HttpAgent`."""
 
@@ -76,6 +87,16 @@ class AgentAguiView(APIView):
         except ValueError as exc:
             return _error(str(exc), "invalid_payload", status.HTTP_400_BAD_REQUEST)
 
+        # A client id is not an authorisation: 404 when the UUID belongs to someone else.
+        # Non-UUID thread ids (scripts, legacy tests) stay ephemeral instead of failing.
+        client_thread_id = str(payload.get("threadId") or "").strip()
+        conversation = None
+        if services.is_uuid(client_thread_id):
+            try:
+                conversation = services.ensure_conversation(request.user, client_thread_id)
+            except services.ConversationError as exc:
+                return _error(exc.message, exc.code, status.HTTP_404_NOT_FOUND)
+
         state = RunState()
 
         async def stream():
@@ -83,7 +104,13 @@ class AgentAguiView(APIView):
             # consumed before the first byte is sent.
             async for chunk in stream_run(ctx, state):
                 yield chunk
-            # Exercise 6 (memory and conversations) hooks in here: save the transcript, generate a title...
+            if conversation is not None:
+                try:
+                    await sync_to_async(_after_run, thread_sensitive=True)(
+                        conversation.pk, request.user.pk, ctx.payload, state.assistant_text
+                    )
+                except Exception:  # never break the completed stream over bookkeeping
+                    logger.exception("Could not save the transcript of conversation %s", conversation.pk)
 
         response = StreamingHttpResponse(stream(), content_type="text/event-stream")
         for key, value in SSE_HEADERS.items():
