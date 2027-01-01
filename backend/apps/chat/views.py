@@ -17,6 +17,7 @@ from apps.chat.serializers import (
     ConversationSerializer,
 )
 from apps.chat.services.agui import RunState, prepare_run, stream_run
+from apps.chat.tasks import schedule_title
 from apps.core.pagination import EnvelopePagination
 
 logger = logging.getLogger(__name__)
@@ -54,13 +55,15 @@ def _error(message: str, code: str, http_status: int) -> JsonResponse:
 
 
 def _after_run(conversation_id, user_id: int, payload: dict, assistant_text: str) -> None:
-    """Persist the turn (runs in a worker thread)."""
-    services.record_turn(
+    """Persist the turn and queue the title job (runs in a worker thread)."""
+    conversation, _created = services.record_turn(
         conversation_id,
         user_id=user_id,
         user_text=services.last_user_message(payload),
         assistant_text=assistant_text,
     )
+    if conversation is not None and not (conversation.title or "").strip():
+        schedule_title(conversation.pk)
 
 
 class AgentAguiView(APIView):

@@ -1,4 +1,4 @@
-﻿"""Conversations: ownership, ordering, API, stored transcript and title task."""
+"""Conversations: ownership, ordering, API, stored transcript and title task."""
 from __future__ import annotations
 
 import asyncio
@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.chat import services
 from apps.chat.models import ChatMessage, Conversation
+from apps.chat.tasks import make_title
 
 
 def frame(event: dict) -> bytes:
@@ -125,9 +126,46 @@ class TestConversationApi:
         assert not Conversation.objects.filter(pk=conversation.pk).exists()
 
 
+@pytest.mark.django_db
+class TestTitleTask:
+    def test_title_is_saved_from_first_user_message(self, admin_user):
+        conversation = Conversation.objects.create(user=admin_user)
+        ChatMessage.objects.create(conversation=conversation, role="user", content="First message about books")
+        ChatMessage.objects.create(conversation=conversation, role="user", content="Second message")
+        with patch("apps.chat.tasks.request_title_from_agent", return_value="Books and reading") as mocked:
+            result = make_title.apply(args=[str(conversation.pk)]).get()
+        assert result == "saved"
+        conversation.refresh_from_db()
+        assert conversation.title == "Books and reading"
+        assert mocked.call_args.args == ("First message about books",)
+
+    def test_task_is_idempotent_and_keeps_a_manual_title(self, admin_user):
+        conversation = Conversation.objects.create(user=admin_user, title="Renamed by user")
+        ChatMessage.objects.create(conversation=conversation, role="user", content="Hello")
+        with patch("apps.chat.tasks.request_title_from_agent") as mocked:
+            result = make_title.apply(args=[str(conversation.pk)]).get()
+        assert result == "exists"
+        mocked.assert_not_called()
+        conversation.refresh_from_db()
+        assert conversation.title == "Renamed by user"
+
+    def test_fallback_uses_first_eight_words_when_model_fails(self, admin_user):
+        conversation = Conversation.objects.create(user=admin_user)
+        ChatMessage.objects.create(
+            conversation=conversation,
+            role="user",
+            content="one two three four five six seven eight nine ten",
+        )
+        with patch("apps.chat.tasks.request_title_from_agent", side_effect=RuntimeError("LLM down")):
+            result = make_title.apply(args=[str(conversation.pk)]).get()
+        assert result == "saved"
+        conversation.refresh_from_db()
+        assert conversation.title == "one two three four five six seven eight"
+
+
 @pytest.mark.django_db(transaction=True)
 class TestChatViewPersistence:
-    def test_first_run_creates_conversation_and_stores_transcript(self, admin_user):
+    def test_first_run_creates_conversation_stores_transcript_and_title(self, admin_user):
         thread_id = str(uuid.uuid4())
         run_started = {"type": "RUN_STARTED", "threadId": "t", "runId": "r"}
         token = {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m", "delta": "Welcome!"}
@@ -146,7 +184,10 @@ class TestChatViewPersistence:
                 "threadId": thread_id,
                 "runId": "r",
             }
-            with patch("apps.chat.services.agui.async_proxy_stream", agent):
+            with (
+                patch("apps.chat.services.agui.async_proxy_stream", agent),
+                patch("apps.chat.tasks.request_title_from_agent", return_value="Assistant abilities"),
+            ):
                 response = await client.post("/api/v1/chat/agui", body, content_type="application/json")
                 async for _chunk in response.streaming_content:
                     pass
@@ -161,6 +202,7 @@ class TestChatViewPersistence:
             ("assistant", "Welcome!"),
         ]
         assert conversation.last_message_at is not None
+        assert conversation.title == "Assistant abilities"
 
     def test_another_users_thread_id_is_404(self, admin_user, bob_user):
         thread_id = str(uuid.uuid4())

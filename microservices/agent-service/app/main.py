@@ -15,6 +15,7 @@ from app.config import Settings, get_settings
 from app.delegation import DelegationMiddleware
 from app.internal_auth import verify_internal_token
 from app.llm import build_llm
+from app.title import router as title_router
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ def _mount_routes(app: FastAPI, settings: Settings, agent) -> None:
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "agent-service"}
 
+    app.include_router(title_router)
     app.mount("/api/v1/agui", agui_app)
 
 
