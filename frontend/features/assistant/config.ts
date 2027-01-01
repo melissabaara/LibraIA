@@ -104,6 +104,12 @@ export type AssistantConfig = {
   agentId?: string;
   /** CopilotKit runtime route (the BFF), e.g. `/api/copilotkit`. */
   runtimeUrl: string;
+  /**
+   * Conversation API (the BFF), e.g. `/api/chat/conversations`.
+   * `GET` lists, `GET /<id>` returns the stored transcript, `PATCH /<id>` renames,
+   * `DELETE /<id>` deletes. Defaults to `/api/chat/conversations`.
+   */
+  conversationsUrl?: string;
   labels?: Partial<CopilotChatLabels>;
   /** Proposals shown on the empty conversation. */
   suggestions?: AssistantSuggestion[];

@@ -6,6 +6,7 @@ import { PRODUCT } from "./product";
 export const assistantConfig: AssistantConfig = {
   name: PRODUCT.assistantName,
   runtimeUrl: "/api/copilotkit",
+  conversationsUrl: "/api/chat/conversations",
   labels: {
     welcomeMessageText: "Welcome to LibraIA. Ask me about the shelves, your loans or your reading reminders.",
     chatInputPlaceholder: "Search the shelves or ask Libra…",

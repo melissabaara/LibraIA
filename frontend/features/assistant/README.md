@@ -9,7 +9,9 @@ A reusable AI chat: it knows **no business domain**. Everything specific to your
 |---|---|
 | `config.ts` | The contract with the host app: name, runtime route, labels, suggestions, validations, tool renderers. |
 | `ui/assistant-provider.tsx` | `<CopilotKit>`, to mount once in the layout of the signed-in pages. |
-| `ui/assistant-chat.tsx` | The chat page (`<CopilotChat>`), a single session. |
+| `ui/assistant-chat.tsx` | The chat page (`<CopilotChat>`), `?c=<id>` thread id. |
+| `ui/conversation-list.tsx` | Side panel: conversations, new draft, rename, delete. |
+| `core/conversations.ts` | Types and pure helpers for the conversation API (URL id, title). |
 | `ui/validations.tsx` | Human-in-the-loop confirmation cards (`useInterrupt`) and the decision trace. |
 | `ui/tool-renderers.tsx` | Registers the host-provided read-tool renderers (`useRenderTool`) and the `*` fallback. |
 | `ui/document-summary.tsx` | Presentational cited-passage card used by RAG renderers. |
@@ -28,9 +30,13 @@ CopilotChat (browser)
 The browser **never** talks to Django or to the agent directly: tokens stay in `httpOnly` cookies and are readable by no
 script of the page.
 
+Conversations: the list, rename and delete live in Django
+(`conversationsUrl`); the browser only keeps a draft UUID until the first
+message. The agent's own memory is the server-side checkpointer (thread id =
+conversation UUID, namespaced by user in Django).
+
 ## What is deliberately missing (your exercises)
 
-- conversation list and generated title → exercise 6;
 - attachments → exercise 5;
 - RAG over the documents → exercise 7.
 
