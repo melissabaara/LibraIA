@@ -1,7 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -9,6 +16,16 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 import { conversationTitle, type ConversationSummary } from "../core/conversations";
+import {
+  clampSidebarWidth,
+  dragSidebarWidth,
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_OPEN_DRAG_THRESHOLD,
+  SIDEBAR_RAIL_WIDTH,
+  shouldCollapseSidebar,
+} from "../core/sidebar";
 
 type Props = {
   conversations: ConversationSummary[];
@@ -25,6 +42,9 @@ type Props = {
 
 /**
  * Side panel of the chat: the signed-in user's conversations, newest first.
+ *
+ * Drag the right edge to resize it; dragging it under the collapse threshold
+ * hides it. The collapsed rail and the chevron button bring it back.
  *
  * A draft (UUID created in the browser, not sent yet) is NOT in the list: Django
  * only creates the conversation on the first message.
@@ -45,6 +65,121 @@ export function ConversationList({
   const [renaming, setRenaming] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [width, setWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  const [dragging, setDragging] = useState(false);
+  const savedWidthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => cleanupDragRef.current?.(), []);
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    cleanupDragRef.current?.();
+
+    const startX = event.clientX;
+    const startWidth = width;
+    let latest = startWidth;
+    setDragging(true);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      latest = dragSidebarWidth(startWidth + moveEvent.clientX - startX);
+      setWidth(latest);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      cleanupDragRef.current = null;
+    };
+    const onUp = () => {
+      stop();
+      setDragging(false);
+      if (shouldCollapseSidebar(latest)) {
+        savedWidthRef.current = startWidth;
+        setWidth(startWidth);
+        setCollapsed(true);
+      } else {
+        const next = clampSidebarWidth(latest);
+        savedWidthRef.current = next;
+        setWidth(next);
+      }
+    };
+
+    cleanupDragRef.current = stop;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  const resizeWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = clampSidebarWidth(width - 24);
+      savedWidthRef.current = next;
+      setWidth(next);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = clampSidebarWidth(width + 24);
+      savedWidthRef.current = next;
+      setWidth(next);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      savedWidthRef.current = width;
+      setCollapsed(true);
+    }
+  };
+
+  const collapse = () => {
+    savedWidthRef.current = width;
+    setCollapsed(true);
+  };
+
+  const expand = () => {
+    setWidth(savedWidthRef.current);
+    setCollapsed(false);
+  };
+
+  const startOpenDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    cleanupDragRef.current?.();
+
+    const startX = event.clientX;
+    let opened = false;
+    let latest = savedWidthRef.current;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const distance = moveEvent.clientX - startX;
+      if (distance <= 0) return;
+      if (!opened && distance >= SIDEBAR_OPEN_DRAG_THRESHOLD) {
+        opened = true;
+        setCollapsed(false);
+      }
+      if (opened) {
+        latest = clampSidebarWidth(SIDEBAR_RAIL_WIDTH + distance);
+        savedWidthRef.current = latest;
+        setWidth(latest);
+      }
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      cleanupDragRef.current = null;
+    };
+    const onUp = () => {
+      stop();
+      if (opened) {
+        setWidth(latest);
+      }
+    };
+
+    cleanupDragRef.current = stop;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
 
   const startRename = (conversation: ConversationSummary) => {
     setEditingId(conversation.id);
@@ -74,14 +209,71 @@ export function ConversationList({
     setPendingDelete(null);
   };
 
+  if (collapsed) {
+    return (
+      <aside
+        className="flex shrink-0 flex-col items-center gap-2 border-r border-border bg-muted/30 p-1.5"
+        style={{ width: SIDEBAR_RAIL_WIDTH }}
+      >
+        <button
+          type="button"
+          onClick={expand}
+          onPointerDown={startOpenDrag}
+          aria-label="Show conversations"
+          title="Show conversations — drag right"
+          className="inline-flex size-8 touch-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight aria-hidden className="size-4" />
+        </button>
+        <div aria-hidden className="h-10 w-0.5 rounded-full bg-border" />
+      </aside>
+    );
+  }
+
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-muted/30">
+    <aside
+      className={cn(
+        "relative flex min-w-0 shrink-0 flex-col overflow-hidden border-r border-border bg-muted/30",
+        !dragging && "transition-[width] duration-200 ease-out",
+      )}
+      style={{ width }}
+    >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize conversations"
+        aria-valuemin={SIDEBAR_MIN_WIDTH}
+        aria-valuemax={SIDEBAR_MAX_WIDTH}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        title="Drag to resize or collapse"
+        onPointerDown={startResize}
+        onKeyDown={resizeWithKeyboard}
+        className="group absolute inset-y-0 -right-1 z-20 flex w-2 cursor-col-resize touch-none items-center justify-center outline-none focus-visible:bg-ring/20"
+      >
+        <span
+          aria-hidden
+          className="h-10 w-0.5 rounded-full bg-border transition-colors group-hover:bg-primary/60 group-focus-visible:bg-primary"
+        />
+      </div>
+
       <div className="flex flex-col gap-2 border-b border-border p-3">
         <Button type="button" onClick={onNew} className="w-full justify-center gap-1.5">
           <Plus aria-hidden className="size-4" />
           New conversation
         </Button>
-        <p className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Conversations</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Conversations</p>
+          <button
+            type="button"
+            onClick={collapse}
+            aria-label="Hide conversations"
+            title="Hide conversations"
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeft aria-hidden className="size-3.5" />
+          </button>
+        </div>
       </div>
 
       {error && (

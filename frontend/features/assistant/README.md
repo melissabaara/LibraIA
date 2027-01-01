@@ -10,7 +10,7 @@ A reusable AI chat: it knows **no business domain**. Everything specific to your
 | `config.ts` | The contract with the host app: name, runtime route, labels, suggestions, validations, tool renderers. |
 | `ui/assistant-provider.tsx` | `<CopilotKit>`, to mount once in the layout of the signed-in pages. |
 | `ui/assistant-chat.tsx` | The chat page (`<CopilotChat>`), `?c=<id>` thread id, stored transcript reload. |
-| `ui/conversation-list.tsx` | Side panel: conversations, new draft, rename, delete. |
+| `ui/conversation-list.tsx` | Side panel: conversations, new draft, rename, delete; resizable and collapsible by dragging its edge. |
 | `core/conversations.ts` | Types and pure helpers for the conversation API (URL id, transcript mapping). |
 | `ui/validations.tsx` | Human-in-the-loop confirmation cards (`useInterrupt`) and the decision trace. |
 | `ui/tool-renderers.tsx` | Registers the host-provided read-tool renderers (`useRenderTool`) and the `*` fallback. |
