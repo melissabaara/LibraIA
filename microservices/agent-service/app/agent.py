@@ -1,8 +1,8 @@
 """The conversational agent: a LangChain `create_agent` (LangGraph under the hood).
 
-Question/answer only. Memory is in RAM (`InMemorySaver`) and keyed by the
-thread id Django sends: restart the service and conversations are forgotten.
-Exercise 6 (memory and conversations) swaps it for a Postgres checkpointer.
+Memory is a LangGraph checkpointer injected at startup (PostgreSQL in
+production, `InMemorySaver` in tests) and keyed by the thread id Django sends:
+restarting the service keeps conversations.
 """
 from copilotkit import CopilotKitMiddleware
 from langchain.agents import create_agent

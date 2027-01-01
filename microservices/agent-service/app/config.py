@@ -24,6 +24,7 @@ class Settings:
     port: int
     internal_token: str
     mcp_server_url: str
+    checkpointer_database_url: str | None
 
 
 @lru_cache
@@ -48,4 +49,7 @@ def get_settings() -> Settings:
         port=int(os.getenv("PORT", "8508")),
         internal_token=os.getenv("INTERNAL_TOKEN", ""),
         mcp_server_url=os.getenv("MCP_SERVER_URL", "http://backend:8500/api/v1/mcp"),
+        # Dedicated connection string for LangGraph's checkpoint tables. Empty =
+        # InMemorySaver (tests / quick local run); Docker always sets it.
+        checkpointer_database_url=os.getenv("CHECKPOINTER_DATABASE_URL") or os.getenv("DATABASE_URL") or None,
     )

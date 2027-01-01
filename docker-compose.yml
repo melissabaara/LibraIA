@@ -159,6 +159,11 @@ services:
       LLM_API_BASE: ${LLM_API_BASE:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       MCP_SERVER_URL: ${MCP_SERVER_URL:-http://backend:8500/api/v1/mcp}
+      # LangGraph checkpoint tables (memory that survives a restart). Inside Docker
+      # the Postgres host is `postgres`, never localhost.
+      CHECKPOINTER_DATABASE_URL: postgresql://${POSTGRES_USER:-starter}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-starter}
+    depends_on:
+      postgres: {condition: service_healthy}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
